@@ -55,7 +55,58 @@
   select,input[type=text],input:not([type]){background:var(--sunk);color:var(--fg);
         border:1px solid var(--line);border-radius:10px;padding:11px 12px;
         font:15px var(--body);width:100%}
+  /* Native select chrome varies wildly per platform and reads as an unstyled
+     form. Same shell as the inputs, with one drawn caret. */
+  select{appearance:none;-webkit-appearance:none;padding-right:34px;cursor:pointer;
+        background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),
+                         linear-gradient(135deg,currentColor 50%,transparent 50%);
+        background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;
+        background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+  select:hover{border-color:var(--faint)}
   .grow{flex:1 1 190px}
+
+  /* ---- quality picker ---- */
+  .picker{position:relative;flex:1 1 230px;min-width:200px}
+  .picker>button{width:100%;display:flex;align-items:center;gap:11px;text-align:left;
+        background:var(--sunk);border:1px solid var(--line);color:var(--fg);
+        font-weight:500;padding:9px 13px}
+  .picker>button:hover{border-color:var(--faint);filter:none}
+  .picker>button .dial{flex:0 0 auto;width:22px;height:22px;border-radius:99px;
+        border:2px solid var(--amber);position:relative}
+  .picker>button .dial::after{content:"";position:absolute;left:50%;top:2px;width:2px;
+        height:8px;background:var(--amber);transform-origin:50% 9px;
+        transform:translateX(-50%) rotate(var(--tick,0deg))}
+  .picker>button .txt{flex:1;min-width:0}
+  .picker>button .txt b{display:block;font-weight:600;font-size:14.5px;
+        overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .picker>button .txt s{display:block;text-decoration:none;color:var(--dim);font-size:12px}
+  .picker>button .caret{color:var(--dim);font-size:11px}
+  .picker.pinned>button{border-color:var(--amber)}
+
+  .menu{position:absolute;z-index:20;left:0;right:0;top:calc(100% + 6px);
+        background:var(--panel);border:1px solid var(--line);border-radius:12px;
+        padding:6px;box-shadow:0 18px 40px -12px rgba(0,0,0,.55);display:none}
+  .menu.open{display:block}
+  .menu .grouplabel{font:500 10.5px/1 var(--display);letter-spacing:.1em;
+        text-transform:uppercase;color:var(--faint);padding:9px 10px 6px}
+  .menu button{display:flex;width:100%;gap:10px;align-items:baseline;text-align:left;
+        background:none;border:0;color:var(--fg);padding:9px 10px;border-radius:8px;
+        font:15px var(--body);font-weight:400}
+  .menu button:hover,.menu button:focus-visible{background:var(--sunk);filter:none}
+  .menu button .n{flex:1;font-weight:500;font-size:14.5px}
+  .menu button .d{color:var(--dim);font-size:12.5px}
+  .menu button[aria-checked="true"]{background:color-mix(in srgb,var(--amber) 14%,transparent)}
+  .menu button[aria-checked="true"] .n::after{content:" ✓";color:var(--amber)}
+
+  /* ---- disclosure chips ---- */
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+  .chip{background:var(--sunk);border:1px solid var(--line);color:var(--dim);
+        border-radius:99px;padding:6px 13px;font:500 13px var(--body);cursor:pointer;
+        display:inline-flex;align-items:center;gap:7px}
+  .chip:hover{color:var(--fg);border-color:var(--faint);filter:none}
+  .chip i{font-style:normal;font-size:14px;line-height:1;color:var(--amber)}
+  .chip[aria-expanded="true"]{background:color-mix(in srgb,var(--amber) 13%,transparent);
+        border-color:var(--amber);color:var(--fg)}
   button{font:600 15px var(--body);border:0;border-radius:10px;padding:12px 20px;
          cursor:pointer;background:var(--amber);color:#231703}
   button:hover{filter:brightness(1.06)}
@@ -147,15 +198,14 @@
 One link per line"></textarea>
 
     <div class="controls">
-      <div class="grow">
-        <select id="format" aria-label="Quality">
-          <option value="best">Best available quality</option>
-          <option value="1080p">Full HD — 1080p</option>
-          <option value="720p">HD — 720p, smaller file</option>
-          <option value="480p">Standard — 480p</option>
-          <option value="smallest">Smallest file</option>
-          <option value="audio">Audio only</option>
-        </select>
+      <div class="picker" id="picker">
+        <input type="hidden" id="format" value="best">
+        <button type="button" id="pickerBtn" aria-haspopup="true" aria-expanded="false">
+          <span class="dial" aria-hidden="true"></span>
+          <span class="txt"><b id="pickerName">Best available</b><s id="pickerDesc">Highest quality this page offers</s></span>
+          <span class="caret" aria-hidden="true">▾</span>
+        </button>
+        <div class="menu" id="pickerMenu" role="menu" aria-labelledby="pickerBtn"></div>
       </div>
       <button class="quiet" id="probeBtn">Check link</button>
       <button id="goBtn">Save video</button>
@@ -163,8 +213,10 @@ One link per line"></textarea>
 
     <div class="where">
       <span>Saving to <code id="whereTo">~/Downloads/vidgrab</code></span>
-      <button class="linkish" id="moreBtn" aria-expanded="false">More options</button>
-      <button class="linkish" id="advBtn" aria-expanded="false">Advanced</button>
+      <span class="chips">
+        <button class="chip" id="moreBtn" aria-expanded="false" aria-controls="morePanel"><i>+</i>More options</button>
+        <button class="chip" id="advBtn" aria-expanded="false" aria-controls="advPanel"><i>+</i>Advanced</button>
+      </span>
     </div>
 
     <!-- Everyday extras -->
@@ -301,11 +353,94 @@ function toggle(btn, panel, shut, open){
   btn.onclick = () => {
     const isOpen = panel.classList.toggle('open');
     btn.setAttribute('aria-expanded', String(isOpen));
-    btn.textContent = isOpen ? open : shut;
+    btn.innerHTML = `<i>${isOpen ? '−' : '+'}</i>${isOpen ? open : shut}`;
   };
 }
 toggle($('moreBtn'), $('morePanel'), 'More options', 'Fewer options');
 toggle($('advBtn'), $('advPanel'), 'Advanced', 'Hide advanced');
+
+// ---- quality picker
+// The dial angle encodes the choice: swept left for small files, right for big
+// ones, so the control reads at a glance without opening it.
+const QUALITY = [
+  {group:'Video', items:[
+    {v:'best',     n:'Best available', d:'Highest quality this page offers', tick:40},
+    {v:'1080p',    n:'Full HD',        d:'1080p',                            tick:15},
+    {v:'720p',     n:'HD',             d:'720p — noticeably smaller file',   tick:-15},
+    {v:'480p',     n:'Standard',       d:'480p',                             tick:-40},
+    {v:'smallest', n:'Smallest file',  d:'Lowest quality, quickest save',    tick:-65},
+  ]},
+  {group:'Audio', items:[
+    {v:'audio', n:'Audio only', d:'Save an MP3, no video', tick:65},
+  ]},
+];
+const ALL_QUALITY = QUALITY.flatMap(g => g.items);
+
+function renderPicker(){
+  $('pickerMenu').innerHTML = QUALITY.map(g =>
+    `<div class="grouplabel">${g.group}</div>` + g.items.map(i =>
+      `<button type="button" role="menuitemradio" data-v="${i.v}"
+         aria-checked="${$('format').value === i.v}">
+         <span class="n">${i.n}</span><span class="d">${i.d}</span></button>`).join('')
+  ).join('');
+  $('pickerMenu').querySelectorAll('button').forEach(b =>
+    b.onclick = () => choose(b.dataset.v));
+}
+function choose(v, {close = true} = {}){
+  const item = ALL_QUALITY.find(i => i.v === v);
+  if (!item) return;
+  $('format').value = v;
+  $('pickerName').textContent = item.n;
+  $('pickerDesc').textContent = item.d;
+  $('pickerBtn').querySelector('.dial').style.setProperty('--tick', item.tick + 'deg');
+  renderPicker();
+  if (close) closeMenu();
+  $('format').dispatchEvent(new Event('change'));
+}
+function openMenu(){
+  $('pickerMenu').classList.add('open');
+  $('pickerBtn').setAttribute('aria-expanded','true');
+  const cur = $('pickerMenu').querySelector('[aria-checked="true"]') ||
+              $('pickerMenu').querySelector('button');
+  cur?.focus();
+}
+function closeMenu(){
+  $('pickerMenu').classList.remove('open');
+  $('pickerBtn').setAttribute('aria-expanded','false');
+}
+$('pickerBtn').onclick = () =>
+  $('pickerMenu').classList.contains('open') ? closeMenu() : openMenu();
+$('picker').addEventListener('keydown', e => {
+  const items = [...$('pickerMenu').querySelectorAll('button')];
+  const here = items.indexOf(document.activeElement);
+  if (e.key === 'Escape') { closeMenu(); $('pickerBtn').focus(); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (!$('pickerMenu').classList.contains('open')) return openMenu();
+    const next = e.key === 'ArrowDown' ? here + 1 : here - 1;
+    items[(next + items.length) % items.length].focus();
+  } else if (e.key === 'Home' || e.key === 'End') {
+    if (!$('pickerMenu').classList.contains('open')) return;
+    e.preventDefault();
+    (e.key === 'Home' ? items[0] : items[items.length-1]).focus();
+  }
+});
+document.addEventListener('click', e => {
+  if (!$('picker').contains(e.target)) closeMenu();
+});
+choose('best', {close:false});
+
+// Pinning an exact row from the format table overrides the quality menu, so the
+// menu says so rather than silently disagreeing with what will be saved.
+function setPinned(fid, label){
+  $('picker').classList.toggle('pinned', !!fid);
+  if (fid) {
+    $('pickerName').textContent = label ? `Exact: ${label}` : `Exact version #${fid}`;
+    $('pickerDesc').textContent = 'Click the row again to undo';
+  } else {
+    choose($('format').value, {close:false});
+  }
+}
 
 // ---- check a link
 $('probeBtn').onclick = async () => {
@@ -321,7 +456,7 @@ $('probeBtn').onclick = async () => {
       out.querySelectorAll('tr.sel').forEach(x => x.classList.remove('sel'));
       pinnedFormat = same ? '' : tr.dataset.fid;
       if (!same) tr.classList.add('sel');
-      $('format').disabled = !!pinnedFormat;
+      setPinned(pinnedFormat, tr.dataset.label || '');
     });
   } catch(e) { out.innerHTML = `<div class="hint bad">${esc(e.message)}</div>`; }
 };
@@ -329,7 +464,7 @@ $('probeBtn').onclick = async () => {
 function videoHtml(d){
   const rows = d.formats.slice().reverse().map(f => {
     const res = f.height ? `${f.height}p` : (f.acodec && f.acodec!=='none' ? 'audio' : '—');
-    return `<tr class="pick" data-fid="${esc(f.format_id)}">
+    return `<tr class="pick" data-fid="${esc(f.format_id)}" data-label="${esc(res+' '+(f.ext||''))}">
       <td>${res}</td><td>${esc(f.ext)}</td><td>${f.fps||''}</td>
       <td>${size(f.filesize)}</td>
       <td>${esc((f.vcodec||'—').split('.')[0])}/${esc((f.acodec||'—').split('.')[0])}</td>
@@ -362,7 +497,7 @@ $('goBtn').onclick = async () => {
     await api('/api/download', payload(urls));
     $('urls').value = '';
     $('probeOut').innerHTML = '';
-    pinnedFormat = ''; $('format').disabled = false;
+    pinnedFormat = ''; setPinned('', '');
   } catch(e) { $('probeOut').innerHTML = `<div class="hint bad">${esc(e.message)}</div>`; }
   finally { $('goBtn').disabled = false; refresh(); }
 };
