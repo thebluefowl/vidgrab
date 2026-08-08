@@ -140,6 +140,11 @@ class Options:
     thumbnail: bool = False
     metadata: bool = True
     sponsorblock: bool = False
+    section: str = ""  # "1:30-4:00" — fetch only this range
+    split_chapters: bool = False  # one file per chapter
+    layout: str = "flat"  # flat | uploader | plex — picks an output template
+    live_duration: int = 0  # seconds to capture from a live stream, 0 = until stopped
+    live_from_start: bool = False
     connections: int = 8  # parallel fragments (HLS/DASH) — native downloader only
     # native by default: aria2c takes over the whole transfer on single-file
     # downloads, which means yt-dlp emits no progress at all. Opt in when you
@@ -238,6 +243,47 @@ def _slim_format(f: dict) -> dict:
     }
 
 
+# ---------------------------------------------------------------- sections
+
+
+LAYOUTS: dict[str, str] = {
+    "flat": "%(title)s [%(id)s].%(ext)s",
+    "uploader": "%(uploader,channel,extractor)s/%(title)s [%(id)s].%(ext)s",
+    # Plex-ish: series folder, season folder, numbered episode when the site
+    # exposes those fields, falling back to the playlist position or title.
+    "plex": "%(series,album,uploader,channel)s/Season %(season_number,release_year|1)s/"
+            "%(series,album,uploader,channel)s - S%(season_number|1)02dE"
+            "%(episode_number,playlist_index|1)02d - %(episode,title)s.%(ext)s",
+}
+
+
+def parse_timestamp(s: str) -> float:
+    """'90' | '1:30' | '01:02:03' | '1:30.5' -> seconds."""
+    s = s.strip()
+    if not s:
+        return 0.0
+    parts = s.split(":")
+    if len(parts) > 3:
+        raise ValueError(f"bad timestamp: {s}")
+    total = 0.0
+    for p in parts:
+        total = total * 60 + float(p or 0)
+    return total
+
+
+def parse_section(spec: str) -> tuple[float, float | None]:
+    """'1:30-4:00' -> (90.0, 240.0). Open ended: '1:30-' -> (90.0, None)."""
+    spec = spec.strip().lstrip("*")
+    if "-" not in spec:
+        raise ValueError("section needs START-END, e.g. 1:30-4:00")
+    a, b = spec.split("-", 1)
+    start = parse_timestamp(a)
+    end = parse_timestamp(b) if b.strip() else None
+    if end is not None and end <= start:
+        raise ValueError(f"section end ({b}) must be after start ({a})")
+    return start, end
+
+
 # ---------------------------------------------------------------- postprocess
 
 
@@ -260,15 +306,19 @@ def _postprocessors(o: Options) -> list[dict]:
         pp.append({"key": "FFmpegMetadata", "add_metadata": True, "add_chapters": True})
     if o.thumbnail:
         pp.append({"key": "EmbedThumbnail"})
+    if o.split_chapters:
+        pp.append({"key": "FFmpegSplitChapters", "force_keyframes": False})
     return pp
 
 
 def build_opts(o: Options, hooks: list | None = None) -> dict[str, Any]:
     opts = _base_opts(o)
+    # An explicit template wins; otherwise the layout picks one.
+    template = o.template if o.template != Options.template else LAYOUTS.get(o.layout, o.template)
     opts.update({
         "format": o.selector(),
         "paths": {"home": o.out_dir},
-        "outtmpl": {"default": o.template},
+        "outtmpl": {"default": template},
         "merge_output_format": o.remux or "mp4",
         "writesubtitles": o.subtitles or o.embed_subs,
         "writeautomaticsub": o.subtitles or o.embed_subs,
@@ -278,6 +328,19 @@ def build_opts(o: Options, hooks: list | None = None) -> dict[str, Any]:
         "progress_hooks": hooks or [],
         "postprocessor_hooks": hooks or [],
     })
+    if o.section:
+        start, end = parse_section(o.section)
+        opts["download_ranges"] = yt_dlp.utils.download_range_func(None, [(start, end)])
+        # Cut on real keyframes so the clip starts where asked instead of at the
+        # preceding keyframe, which can be seconds earlier.
+        opts["force_keyframes_at_cuts"] = True
+    if o.live_from_start:
+        opts["live_from_start"] = True
+    if o.live_duration:
+        # yt-dlp has no duration cap of its own; ffmpeg's -t stops cleanly and
+        # leaves a playable container, which killing a native download does not.
+        opts["external_downloader"] = {"default": "ffmpeg"}
+        opts["external_downloader_args"] = {"ffmpeg_o": ["-t", str(o.live_duration)]}
     if not have_ffmpeg():
         key = "audio" if o.audio_only else o.fmt
         # A raw selector/format_id we don't recognise is passed through untouched —
@@ -335,12 +398,23 @@ class Job:
 class Manager:
     """Bounded thread pool of downloads with live progress per job."""
 
-    def __init__(self, workers: int = 3) -> None:
+    def __init__(self, workers: int = 3, on_change=None, on_finish=None) -> None:
         self.jobs: dict[str, Job] = {}
         self.order: list[str] = []
         self._lock = threading.Lock()
         self._sem = threading.Semaphore(workers)
         self._counter = itertools.count()
+        # on_change: queue membership or job status changed (used to persist).
+        # on_finish: a job reached a terminal state (used to notify).
+        self.on_change = on_change
+        self.on_finish = on_finish
+
+    def _changed(self) -> None:
+        if self.on_change:
+            try:
+                self.on_change(self)
+            except Exception:  # noqa: BLE001
+                pass
 
     # -- public API
     def submit(self, url: str, o: Options) -> Job:
@@ -348,6 +422,7 @@ class Manager:
         with self._lock:
             self.jobs[job.id] = job
             self.order.append(job.id)
+        self._changed()
         threading.Thread(target=self._run, args=(job,), daemon=True).start()
         return job
 
@@ -366,6 +441,7 @@ class Manager:
         if job.status == "queued":
             job.status = "cancelled"
             job.finished = time.time()
+        self._changed()
         return True
 
     def clear_finished(self) -> int:
@@ -374,6 +450,7 @@ class Manager:
             for i in dead:
                 self.order.remove(i)
                 self.jobs.pop(i, None)
+        self._changed()
         return len(dead)
 
     # -- worker
@@ -420,6 +497,12 @@ class Manager:
                 job.status, job.error = "error", _clean(f"{type(e).__name__}: {e}")
             finally:
                 job.finished = time.time()
+                self._changed()
+                if self.on_finish:
+                    try:
+                        self.on_finish(job)
+                    except Exception:  # noqa: BLE001
+                        pass
 
     def _download(self, job: Job) -> None:
         with yt_dlp.YoutubeDL(build_opts(job.opts, [lambda d: self._hook(job, d)])) as ydl:

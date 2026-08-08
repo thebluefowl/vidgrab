@@ -11,10 +11,57 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-from . import core
+from . import clipboard, core, notify, state
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
-MANAGER = core.Manager(workers=3)
+
+NOTIFY = True  # toggled from the UI
+
+
+def _on_finish(job: core.Job) -> None:
+    if not NOTIFY:
+        return
+    if job.status == "done":
+        notify.send("Download finished", job.title)
+    elif job.status == "error":
+        notify.send("Download failed", f"{job.title}: {job.error}")
+
+
+MANAGER = core.Manager(workers=3, on_change=state.save, on_finish=_on_finish)
+
+# Options used for clipboard-triggered downloads; the UI keeps these in sync with
+# its own form so a copied URL behaves like one you pasted.
+WATCH_OPTS: dict[str, object] = {}
+
+
+def _queue_from_clipboard(url: str) -> None:
+    o = _options_from(dict(WATCH_OPTS))
+    MANAGER.submit(url, o)
+    notify.send("Queued from clipboard", url)
+
+
+WATCHER = clipboard.Watcher(_queue_from_clipboard)
+
+
+def _coerce(field: str, current, value):
+    if isinstance(current, bool):
+        return bool(value)
+    if isinstance(current, int):
+        if isinstance(value, str):
+            # The UI sends durations as clock time ("5:00") and sizes as "10M".
+            if field == "live_duration":
+                return int(core.parse_timestamp(value))
+            return _parse_size(value)
+        return int(value)
+    return value
+
+
+def _parse_size(s: str) -> int:
+    s = s.strip().upper()
+    if not s:
+        return 0
+    mult = {"K": 1024, "M": 1024 ** 2, "G": 1024 ** 3}.get(s[-1])
+    return int(float(s[:-1]) * mult) if mult else int(float(s))
 
 
 def _options_from(payload: dict) -> core.Options:
@@ -23,13 +70,13 @@ def _options_from(payload: dict) -> core.Options:
         if k in ("url", "urls"):
             continue
         if hasattr(o, k) and v is not None and v != "":
-            cur = getattr(o, k)
-            if isinstance(cur, bool):
-                v = bool(v)
-            elif isinstance(cur, int) and not isinstance(cur, bool):
-                v = int(v)
-            setattr(o, k, v)
+            try:
+                setattr(o, k, _coerce(k, getattr(o, k), v))
+            except (TypeError, ValueError) as e:
+                raise ValueError(f"bad value for {k}: {v!r} ({e})") from e
     o.out_dir = os.path.expanduser(o.out_dir or core.DEFAULT_DIR)
+    if o.section:
+        core.parse_section(o.section)  # fail here, not mid-download
     return o
 
 
@@ -72,7 +119,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/jobs":
             return self._json({"jobs": MANAGER.list()})
         if path == "/api/engine":
-            return self._json(core.engine_info())
+            info = core.engine_info()
+            info["clipboard"] = clipboard.available()
+            info["watching"] = WATCHER.enabled
+            info["notify"] = NOTIFY
+            return self._json(info)
         self._json({"error": "not found"}, 404)
 
     def do_POST(self) -> None:
@@ -96,6 +147,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": MANAGER.cancel(body.get("id", ""))})
             if path == "/api/clear":
                 return self._json({"removed": MANAGER.clear_finished()})
+            if path == "/api/watch":
+                global NOTIFY
+                if "notify" in body:
+                    NOTIFY = bool(body["notify"])
+                if "opts" in body and isinstance(body["opts"], dict):
+                    WATCH_OPTS.clear()
+                    WATCH_OPTS.update(body["opts"])
+                if "enabled" in body:
+                    if not clipboard.available():
+                        return self._json({"error": "no clipboard tool available"}, 400)
+                    WATCHER.start() if body["enabled"] else WATCHER.stop()
+                return self._json({"watching": WATCHER.enabled, "notify": NOTIFY,
+                                   "clipboard": clipboard.available()})
             if path == "/api/reveal":
                 job = MANAGER.get(body.get("id", ""))
                 target = (job.filename if job and job.filename else None) or (
@@ -105,6 +169,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True})
         except core.DrmProtected as e:
             return self._json({"error": f"DRM-protected: {e}", "drm": True}, 422)
+        except ValueError as e:
+            return self._json({"error": str(e)}, 400)
         except Exception as e:  # noqa: BLE001
             return self._json({"error": core._clean(str(e)) or type(e).__name__}, 500)
         self._json({"error": "not found"}, 404)
@@ -128,13 +194,26 @@ def _reveal(path: str) -> None:
         os.startfile(folder)  # type: ignore[attr-defined]
 
 
-def serve(host: str = "127.0.0.1", port: int = 8719, open_browser: bool = True) -> None:
+def serve(host: str = "127.0.0.1", port: int = 8719, open_browser: bool = True,
+          resume: bool = True, watch: bool = False) -> None:
     httpd = ThreadingHTTPServer((host, port), Handler)
     url = f"http://{host}:{port}/"
-    print(f"vidgrab ui  {url}")
-    print(f"engine      yt-dlp {core.engine_info()['yt_dlp']}"
-          + ("" if core.have_ffmpeg() else "   [!] ffmpeg missing: merging/audio-convert disabled"))
-    print(f"saving to   {core.DEFAULT_DIR}\nctrl-c to stop")
+    requeued = state.restore(MANAGER, resume=resume)
+    lines = [
+        f"vidgrab ui  {url}",
+        f"engine      yt-dlp {core.engine_info()['yt_dlp']}"
+        + ("" if core.have_ffmpeg() else "   [!] ffmpeg missing: merging/audio-convert disabled"),
+    ]
+    if requeued:
+        lines.append(f"resumed     {requeued} unfinished job(s) from {state.QUEUE_FILE}")
+    if watch:
+        WATCHER.start()
+        lines.append("clipboard   watching — copy a URL to queue it")
+    lines.append(f"saving to   {core.DEFAULT_DIR}")
+    lines.append("ctrl-c to stop")
+    # flush: when stdout is a log file it is block-buffered, and a SIGTERM would
+    # otherwise discard everything printed at startup.
+    print("\n".join(lines), flush=True)
     if open_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:

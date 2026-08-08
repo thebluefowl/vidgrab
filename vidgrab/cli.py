@@ -33,6 +33,15 @@ def _add_common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--thumb", action="store_true", help="embed thumbnail")
     p.add_argument("--sponsorblock", action="store_true", help="strip sponsor segments")
     p.add_argument("--playlist", action="store_true", help="grab whole playlist/channel")
+    p.add_argument("--section", default="", metavar="START-END",
+                   help="download only this range, e.g. 1:30-4:00")
+    p.add_argument("--split-chapters", action="store_true", help="one file per chapter")
+    p.add_argument("--layout", default="flat", choices=tuple(core.LAYOUTS),
+                   help="output folder layout (ignored if -t/--template is given)")
+    p.add_argument("--live-duration", default="", metavar="SECS",
+                   help="stop a live capture after this long, e.g. 300 or 5:00")
+    p.add_argument("--live-from-start", action="store_true",
+                   help="capture a live stream from its beginning")
     p.add_argument("-n", "--connections", type=int, default=8, help="parallel fragment downloads")
     p.add_argument("--downloader", default="native", choices=("native", "aria2c", "auto"),
                    help="native reports live progress; aria2c is faster on some hosts "
@@ -71,6 +80,9 @@ def _options(a: argparse.Namespace) -> core.Options:
         audio_only=a.audio, audio_codec=a.audio_codec, remux=a.remux,
         subtitles=a.subs, sub_langs=a.sub_langs, embed_subs=a.embed_subs,
         thumbnail=a.thumb, sponsorblock=a.sponsorblock, connections=a.connections,
+        section=a.section, split_chapters=a.split_chapters, layout=a.layout,
+        live_duration=int(core.parse_timestamp(a.live_duration)) if a.live_duration else 0,
+        live_from_start=a.live_from_start,
         downloader=a.downloader, buffer_size=_parse_rate(a.buffer_size) or 1 << 20,
         chunk_size=_parse_rate(a.chunk_size), throttle_floor=_parse_rate(a.throttle_floor),
         rate_limit=_parse_rate(a.limit_rate), proxy=a.proxy, referer=a.referer,
@@ -129,7 +141,47 @@ def cmd_formats(a: argparse.Namespace) -> int:
 
 def cmd_ui(a: argparse.Namespace) -> int:
     from .server import serve
-    serve(a.host, a.port, not a.no_browser)
+    serve(a.host, a.port, not a.no_browser, resume=not a.no_resume, watch=a.watch)
+    return 0
+
+
+def cmd_watch(a: argparse.Namespace) -> int:
+    """Queue every URL copied to the clipboard until interrupted."""
+    from . import clipboard
+    if not clipboard.available():
+        print("no clipboard tool found (need pbpaste, wl-paste, xclip or xsel)", file=sys.stderr)
+        return 1
+    o = _options(a)
+    mgr = core.Manager(workers=a.jobs)
+    print("watching clipboard — copy a video URL to queue it, ctrl-c to stop")
+
+    def queue(url: str) -> None:
+        print(f"+ {url}")
+        mgr.submit(url, o)
+
+    watcher = clipboard.Watcher(queue)
+    watcher.start()
+    try:
+        while True:
+            time.sleep(0.5)
+            for j in list(mgr.jobs.values()):
+                if j.status in ("done", "error") and not getattr(j, "_reported", False):
+                    j._reported = True  # type: ignore[attr-defined]
+                    print(f"{'ok' if j.status == 'done' else j.status}      "
+                          f"{j.filename or j.title}{(': ' + j.error) if j.error else ''}")
+    except KeyboardInterrupt:
+        watcher.stop()
+        active = [j for j in mgr.jobs.values()
+                  if j.status in ("queued", "probing", "downloading", "processing")]
+        if active:
+            print(f"\n{len(active)} job(s) still running — waiting, ctrl-c again to abandon")
+            try:
+                while any(j.status in ("queued", "probing", "downloading", "processing")
+                          for j in mgr.jobs.values()):
+                    time.sleep(0.5)
+            except KeyboardInterrupt:
+                pass
+        print("\nstopped watching")
     return 0
 
 
@@ -156,7 +208,15 @@ def main(argv: list[str] | None = None) -> int:
     u.add_argument("--host", default="127.0.0.1")
     u.add_argument("-p", "--port", type=int, default=8719)
     u.add_argument("--no-browser", action="store_true")
+    u.add_argument("--no-resume", action="store_true",
+                   help="do not re-queue unfinished jobs from the saved queue")
+    u.add_argument("--watch", action="store_true", help="watch the clipboard on startup")
     u.set_defaults(func=cmd_ui)
+
+    w = sub.add_parser("watch", help="queue every video URL you copy")
+    w.add_argument("-j", "--jobs", type=int, default=3, help="concurrent downloads")
+    _add_common(w)
+    w.set_defaults(func=cmd_watch)
 
     sub.add_parser("doctor", help="show engine versions and paths").set_defaults(
         func=lambda a: (print("\n".join(f"{k:<12}{v}" for k, v in core.engine_info().items())), 0)[1]

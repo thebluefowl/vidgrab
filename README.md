@@ -42,16 +42,73 @@ Without it, vidgrab downgrades your request to a single already-muxed file
 the post-processors. Presets get downgraded; a raw `-f` selector or explicit format id
 is passed through untouched, since you asked for something specific.
 
+## The app
+
+```bash
+./make-app.sh --install      # builds vidgrab.app, copies it to /Applications
+```
+
+Double-click it: starts the server if it isn't already running, watches your clipboard,
+opens the UI, reuses a running instance rather than starting a second. It's a background
+app, so no dock window. Logs land in `~/Library/Logs/vidgrab.log`. macOS only —
+elsewhere use `./run.sh`.
+
 ## Web UI
 
 ```bash
 ./run.sh                     # http://127.0.0.1:8719 , opens your browser
 ```
 
-Paste URLs (one per line) → **Inspect** to see the format table → click a row to pin an
-exact format, or leave it on a quality preset → **Download**. The queue shows live
-percent, speed, ETA, and a Stop button per job; **Show** reveals the finished file in
-Finder. Binds to loopback only.
+Paste a link, pick a quality, **Save video**. Everything else is folded away: everyday
+extras (audio only, subtitles, trim, folder organization, playlists, clipboard watching)
+under **More options**, and sign-in cookies, proxy, transfer method and filename patterns
+under **Advanced**. **Check link** shows what a page actually offers, and clicking a row
+in that table pins that exact version.
+
+The queue splits into what's saving now and what's finished, with live progress, speed,
+time remaining, a Stop button, and Show file. Binds to loopback only.
+
+Three ways to get a link in without touching the UI:
+
+- **Watch my clipboard** (More options) — copy any video link and it saves itself.
+- **Bookmarklet** — drag the link in More options to your bookmarks bar, then click it on
+  any video page.
+- **`?url=`** — `http://127.0.0.1:8719/?url=<encoded>&auto=1` queues immediately, which is
+  what the bookmarklet and any Shortcut or share-sheet you build should hit.
+
+## Saving part of a video
+
+```bash
+mise run get -- URL --section 1:30-4:00     # just that range
+mise run get -- URL --split-chapters        # one file per chapter
+mise run get -- URL --layout plex           # Show/Season/Episode folders
+mise run get -- URL --layout uploader       # a folder per channel
+```
+
+Cuts are forced onto real keyframes, so a `1:00-1:20` request produces exactly 20.0s
+rather than starting at whatever keyframe came before. `--layout` is ignored when you
+pass your own `-t/--template`.
+
+## Live streams
+
+```bash
+mise run get -- URL --live-duration 5:00    # stop cleanly after five minutes
+mise run get -- URL --live-from-start       # rewind to the start of the stream
+```
+
+A duration cap hands the transfer to ffmpeg's `-t`, which closes the container properly.
+Killing a download mid-flight does not, so prefer the cap over Stop when you know how
+much you want.
+
+## Clipboard watching, without the UI
+
+```bash
+mise run watch                  # queue every video URL you copy, ctrl-c to stop
+mise run watch -- -f 720p -a    # same, with any get flags applied
+```
+
+Whatever is already on the clipboard when watching starts is ignored, so it doesn't fire
+on a stale link.
 
 ## CLI
 
@@ -122,9 +179,13 @@ Interrupted downloads resume; just run the same command or re-paste the URL.
   up at the last completed fragment.
 - aria2c resumes from its own `.aria2` control file.
 
-The queue itself is in memory: restarting the server clears the job list, but the
-partial files survive, so re-submitting continues rather than starting over. Same for a
-job you stopped with **Stop**.
+The queue survives restarts too. It is written to
+`~/.local/state/vidgrab/queue.json` (override with `VIDGRAB_STATE_DIR`) on every change,
+and anything still unfinished is re-queued on launch, continuing from its partial file
+rather than starting over — measured on an interrupted 1080p pull, 35MB on disk before
+the restart and 173MB after, resuming at 32%. Start with `--no-resume` to leave them
+alone. Jobs you stopped yourself stay stopped; save them again to pick up where they
+left off.
 
 Also: `--proxy socks5://…`, and `-j N` for concurrent downloads across URLs.
 
@@ -134,8 +195,12 @@ Also: `--proxy socks5://…`, and `-j N` for concurrent downloads across URLs.
 |---|---|
 | `install.sh` | one-shot dependency bootstrap, mise included |
 | `run.sh` | open the UI |
-| `vidgrab/core.py` | engine: probe, DRM refusal, format presets, downloader tuning, threaded job manager |
-| `vidgrab/server.py` | stdlib HTTP server + JSON API (`/api/probe`, `/api/download`, `/api/jobs`, …) |
+| `make-app.sh` | build `vidgrab.app` for macOS |
+| `vidgrab/core.py` | engine: probe, DRM refusal, presets, sections, layouts, downloader tuning, job manager |
+| `vidgrab/server.py` | stdlib HTTP server + JSON API (`/api/probe`, `/api/download`, `/api/jobs`, `/api/watch`, …) |
+| `vidgrab/state.py` | queue persistence and resume-on-launch |
+| `vidgrab/clipboard.py` | clipboard watcher (pbpaste / wl-paste / xclip / xsel) |
+| `vidgrab/notify.py` | desktop notifications |
 | `vidgrab/cli.py` | argparse front end |
 | `web/index.html` | single-file UI, no build step |
 
