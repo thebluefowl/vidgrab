@@ -1,0 +1,37 @@
+[tools]
+python = "3.12"
+uv = "latest"
+# ffmpeg is what makes multi-file variants work: DASH/HLS adaptive streams ship
+# video and audio as separate tracks, and merging them needs it.
+ffmpeg = "latest"
+
+[env]
+_.python.venv = { path = ".venv", create = true, uv_create_args = ["--seed"] }
+
+[tasks.install]
+description = "Create .venv and install yt-dlp"
+run = "uv pip install -U yt-dlp"
+
+[tasks.ui]
+description = "Start the local web UI"
+depends = ["install"]
+run = "python -m vidgrab ui"
+
+[tasks.get]
+description = "Download URLs — mise run get -- URL [flags]"
+depends = ["install"]
+run = "python -m vidgrab get"
+
+[tasks.formats]
+description = "List formats — mise run formats -- URL"
+depends = ["install"]
+run = "python -m vidgrab formats"
+
+[tasks.doctor]
+description = "Show engine versions and paths"
+depends = ["install"]
+run = "python -m vidgrab doctor"
+
+[tasks.update]
+description = "Upgrade the yt-dlp extractor set"
+run = "uv pip install -U yt-dlp"

@@ -424,8 +424,10 @@ def ffmpeg_version() -> str:
     if not have_ffmpeg():
         return ""
     try:
-        out = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True, timeout=5)
-        return out.stdout.splitlines()[0] if out.stdout else "ffmpeg"
+        out = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True, timeout=10)
+        # Shim wrappers (mise, asdf) sometimes route the banner to stderr.
+        text = out.stdout or out.stderr
+        return text.splitlines()[0] if text.strip() else "ffmpeg"
     except Exception:  # noqa: BLE001
         return "ffmpeg"
 

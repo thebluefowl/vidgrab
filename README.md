@@ -9,20 +9,36 @@ you have the right to download.
 
 ## Install
 
+With [mise](https://mise.jdx.dev) — pins python, uv and **ffmpeg**, no system installs:
+
 ```bash
 git clone git@github.com:thebluefowl/vidgrab.git && cd vidgrab
-./vidgrab.sh doctor          # bootstraps .venv + yt-dlp on first run
-brew install ffmpeg          # optional but recommended (see below)
+mise trust && mise install
+mise run doctor
 ```
 
-Without ffmpeg, vidgrab silently falls back to single-file formats — no video+audio
-merge, no audio conversion, no subtitle embedding. Quality caps out at whatever the
-site serves as one muxed file.
+Every task (`ui`, `get`, `formats`, `doctor`, `update`) creates `.venv` and installs
+yt-dlp on first run, so `mise run ui` alone is enough.
+
+Without mise, `./vidgrab.sh <cmd>` bootstraps a plain venv instead — but then ffmpeg is
+on you (`brew install ffmpeg`).
+
+### Why ffmpeg matters
+
+Adaptive streams (DASH, and most HLS above 720p) are **multi-file variants**: video and
+audio arrive as separate tracks that have to be muxed into one file. ffmpeg does that
+mux, plus audio conversion, container remuxing and subtitle embedding.
+
+Without it, vidgrab downgrades your request to a single already-muxed file
+(`best[ext=mp4]/best` and friends) rather than handing you a silent video, and disables
+the post-processors. Presets get downgraded; a raw `-f` selector or explicit format id
+is passed through untouched, since you asked for something specific.
 
 ## Web UI
 
 ```bash
-./vidgrab.sh ui              # http://127.0.0.1:8719 , opens your browser
+mise run ui                  # http://127.0.0.1:8719 , opens your browser
+./vidgrab.sh ui              # same, venv-only path
 ```
 
 Paste URLs (one per line) → **Inspect** to see the format table → click a row to pin an
