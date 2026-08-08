@@ -1,0 +1,440 @@
+"""Download engine: thin, opinionated wrapper around yt-dlp.
+
+Handles progressive files (mp4/webm), adaptive streams (HLS .m3u8, DASH .mpd),
+and any of the sites yt-dlp has an extractor for. DRM-protected streams are
+detected and refused rather than half-downloaded.
+"""
+
+from __future__ import annotations
+
+import itertools
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+import yt_dlp
+from yt_dlp.utils import DownloadError
+
+DEFAULT_DIR = os.path.expanduser("~/Downloads/vidgrab")
+
+# Format presets. Height caps fall back to the best available below the cap.
+PRESETS: dict[str, str] = {
+    "best": "bestvideo*+bestaudio/best",
+    "2160p": "bestvideo[height<=2160]+bestaudio/best[height<=2160]/best",
+    "1440p": "bestvideo[height<=1440]+bestaudio/best[height<=1440]/best",
+    "1080p": "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best",
+    "720p": "bestvideo[height<=720]+bestaudio/best[height<=720]/best",
+    "480p": "bestvideo[height<=480]+bestaudio/best[height<=480]/best",
+    "smallest": "worstvideo*+worstaudio/worst",
+    "audio": "bestaudio/best",
+}
+
+# Muxing separate video+audio tracks needs ffmpeg. Without it we must ask for a
+# single already-muxed file, or we'd hand back a silent video (or worse, an
+# audio-only file, since the "+" arm of a preset ends in bestaudio).
+SINGLE_FILE_PRESETS: dict[str, str] = {
+    "best": "best[ext=mp4]/best",
+    "2160p": "best[height<=2160][ext=mp4]/best[height<=2160]/best",
+    "1440p": "best[height<=1440][ext=mp4]/best[height<=1440]/best",
+    "1080p": "best[height<=1080][ext=mp4]/best[height<=1080]/best",
+    "720p": "best[height<=720][ext=mp4]/best[height<=720]/best",
+    "480p": "best[height<=480][ext=mp4]/best[height<=480]/best",
+    "smallest": "worst[ext=mp4]/worst",
+    "audio": "bestaudio[ext=m4a]/bestaudio/best",
+}
+
+
+class DrmProtected(Exception):
+    """Raised when a stream is encrypted with a DRM system we do not touch."""
+
+
+class Cancelled(Exception):
+    pass
+
+
+def have_ffmpeg() -> bool:
+    return shutil.which("ffmpeg") is not None
+
+
+def _base_opts(o: "Options") -> dict[str, Any]:
+    opts: dict[str, Any] = {
+        "quiet": True,
+        "no_warnings": True,
+        "noprogress": True,
+        "noplaylist": not o.playlist,
+        "ignoreerrors": False,
+        "retries": 10,
+        "fragment_retries": 20,
+        "concurrent_fragment_downloads": o.connections,
+        "restrictfilenames": False,
+        "windowsfilenames": False,
+        "http_headers": dict(o.headers) if o.headers else {},
+    }
+    if o.cookies_from_browser:
+        # yt-dlp wants a tuple: (browser, profile, keyring, container)
+        opts["cookiesfrombrowser"] = (o.cookies_from_browser, None, None, None)
+    if o.cookie_file:
+        opts["cookiefile"] = o.cookie_file
+    if o.referer:
+        opts["http_headers"]["Referer"] = o.referer
+    if o.user_agent:
+        opts["http_headers"]["User-Agent"] = o.user_agent
+    if o.proxy:
+        opts["proxy"] = o.proxy
+    if o.rate_limit:
+        opts["ratelimit"] = o.rate_limit
+    return opts
+
+
+@dataclass
+class Options:
+    """Everything a caller can vary per download."""
+
+    fmt: str = "best"  # preset name or a raw yt-dlp format selector / format_id
+    out_dir: str = DEFAULT_DIR
+    template: str = "%(title)s [%(id)s].%(ext)s"
+    playlist: bool = False
+    audio_only: bool = False
+    audio_codec: str = "mp3"
+    remux: str = ""  # e.g. "mp4" — container change without re-encode
+    subtitles: bool = False
+    sub_langs: str = "en.*"
+    embed_subs: bool = False
+    thumbnail: bool = False
+    metadata: bool = True
+    sponsorblock: bool = False
+    connections: int = 5
+    rate_limit: int = 0  # bytes/sec, 0 = unlimited
+    proxy: str = ""
+    referer: str = ""
+    user_agent: str = ""
+    cookies_from_browser: str = ""  # chrome | safari | firefox | edge | brave ...
+    cookie_file: str = ""
+    headers: dict[str, str] = field(default_factory=dict)
+
+    def selector(self) -> str:
+        if self.audio_only:
+            return PRESETS["audio"]
+        return PRESETS.get(self.fmt, self.fmt or PRESETS["best"])
+
+
+# ---------------------------------------------------------------- DRM / probe
+
+
+def _fmt_has_drm(f: dict) -> bool:
+    if f.get("has_drm"):
+        return True
+    # HLS/DASH manifests surface encryption in these fields.
+    if f.get("_drm") or f.get("drm"):
+        return True
+    return False
+
+
+def assert_no_drm(info: dict) -> None:
+    if info.get("_has_drm"):
+        raise DrmProtected("stream is DRM-protected (Widevine/PlayReady/FairPlay)")
+    formats = info.get("formats") or []
+    if formats and all(_fmt_has_drm(f) for f in formats):
+        raise DrmProtected("every available format is DRM-protected")
+
+
+def probe(url: str, o: Options | None = None) -> dict:
+    """Fetch metadata + the format table without downloading anything."""
+    o = o or Options()
+    opts = _base_opts(o)
+    opts["skip_download"] = True
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(url, download=False)
+    if info.get("_type") == "playlist":
+        entries = [e for e in (info.get("entries") or []) if e]
+        return {
+            "kind": "playlist",
+            "title": info.get("title") or "playlist",
+            "count": len(entries),
+            "url": url,
+            "entries": [
+                {
+                    "title": e.get("title"),
+                    "url": e.get("webpage_url") or e.get("url"),
+                    "duration": e.get("duration"),
+                }
+                for e in entries
+            ],
+        }
+    assert_no_drm(info)
+    return {
+        "kind": "video",
+        "url": info.get("webpage_url") or url,
+        "id": info.get("id"),
+        "title": info.get("title"),
+        "uploader": info.get("uploader") or info.get("channel"),
+        "duration": info.get("duration"),
+        "thumbnail": info.get("thumbnail"),
+        "extractor": info.get("extractor_key"),
+        "is_live": bool(info.get("is_live")),
+        "formats": [_slim_format(f) for f in (info.get("formats") or []) if not _fmt_has_drm(f)],
+    }
+
+
+def _slim_format(f: dict) -> dict:
+    size = f.get("filesize") or f.get("filesize_approx")
+    return {
+        "format_id": f.get("format_id"),
+        "ext": f.get("ext"),
+        "height": f.get("height"),
+        "width": f.get("width"),
+        "fps": f.get("fps"),
+        "vcodec": f.get("vcodec"),
+        "acodec": f.get("acodec"),
+        "abr": f.get("abr"),
+        "tbr": f.get("tbr"),
+        "protocol": f.get("protocol"),
+        "filesize": size,
+        "note": f.get("format_note"),
+    }
+
+
+# ---------------------------------------------------------------- postprocess
+
+
+def _postprocessors(o: Options) -> list[dict]:
+    pp: list[dict] = []
+    if o.sponsorblock:
+        pp.append({"key": "SponsorBlock", "categories": {"sponsor", "selfpromo"}})
+        pp.append({"key": "ModifyChapters", "remove_sponsor_segments": ["sponsor", "selfpromo"]})
+    if o.audio_only:
+        pp.append({
+            "key": "FFmpegExtractAudio",
+            "preferredcodec": o.audio_codec,
+            "preferredquality": "0",
+        })
+    if o.remux and not o.audio_only:
+        pp.append({"key": "FFmpegVideoRemuxer", "preferedformat": o.remux})
+    if o.embed_subs and not o.audio_only:
+        pp.append({"key": "FFmpegEmbedSubtitle"})
+    if o.metadata:
+        pp.append({"key": "FFmpegMetadata", "add_metadata": True, "add_chapters": True})
+    if o.thumbnail:
+        pp.append({"key": "EmbedThumbnail"})
+    return pp
+
+
+def build_opts(o: Options, hooks: list | None = None) -> dict[str, Any]:
+    opts = _base_opts(o)
+    opts.update({
+        "format": o.selector(),
+        "paths": {"home": o.out_dir},
+        "outtmpl": {"default": o.template},
+        "merge_output_format": o.remux or "mp4",
+        "writesubtitles": o.subtitles or o.embed_subs,
+        "writeautomaticsub": o.subtitles or o.embed_subs,
+        "subtitleslangs": [s.strip() for s in o.sub_langs.split(",") if s.strip()],
+        "writethumbnail": o.thumbnail,
+        "postprocessors": _postprocessors(o),
+        "progress_hooks": hooks or [],
+        "postprocessor_hooks": hooks or [],
+    })
+    if not have_ffmpeg():
+        key = "audio" if o.audio_only else o.fmt
+        # A raw selector/format_id we don't recognise is passed through untouched —
+        # the user asked for something specific; only presets get downgraded.
+        opts["format"] = SINGLE_FILE_PRESETS.get(key, o.selector())
+        opts["postprocessors"] = []
+        opts.pop("merge_output_format", None)
+    return opts
+
+
+# ---------------------------------------------------------------- job manager
+
+
+@dataclass
+class Job:
+    id: str
+    url: str
+    opts: Options
+    title: str = ""
+    status: str = "queued"  # queued|probing|downloading|processing|done|error|cancelled
+    percent: float = 0.0
+    speed: float = 0.0
+    eta: int = 0
+    downloaded: int = 0
+    total: int = 0
+    filename: str = ""
+    error: str = ""
+    started: float = field(default_factory=time.time)
+    finished: float = 0.0
+    _cancel: threading.Event = field(default_factory=threading.Event, repr=False)
+
+    def as_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "url": self.url,
+            "title": self.title or self.url,
+            "status": self.status,
+            "percent": round(self.percent, 1),
+            "speed": self.speed,
+            "eta": self.eta,
+            "downloaded": self.downloaded,
+            "total": self.total,
+            "filename": self.filename,
+            "error": self.error,
+            "started": self.started,
+            "finished": self.finished,
+            "format": self.opts.fmt,
+            "out_dir": self.opts.out_dir,
+        }
+
+
+class Manager:
+    """Bounded thread pool of downloads with live progress per job."""
+
+    def __init__(self, workers: int = 3) -> None:
+        self.jobs: dict[str, Job] = {}
+        self.order: list[str] = []
+        self._lock = threading.Lock()
+        self._sem = threading.Semaphore(workers)
+        self._counter = itertools.count()
+
+    # -- public API
+    def submit(self, url: str, o: Options) -> Job:
+        job = Job(id=f"{next(self._counter)}-{uuid.uuid4().hex[:6]}", url=url, opts=o)
+        with self._lock:
+            self.jobs[job.id] = job
+            self.order.append(job.id)
+        threading.Thread(target=self._run, args=(job,), daemon=True).start()
+        return job
+
+    def list(self) -> list[dict]:
+        with self._lock:
+            return [self.jobs[i].as_dict() for i in self.order]
+
+    def get(self, jid: str) -> Job | None:
+        return self.jobs.get(jid)
+
+    def cancel(self, jid: str) -> bool:
+        job = self.jobs.get(jid)
+        if not job or job.status in ("done", "error", "cancelled"):
+            return False
+        job._cancel.set()
+        if job.status == "queued":
+            job.status = "cancelled"
+            job.finished = time.time()
+        return True
+
+    def clear_finished(self) -> int:
+        with self._lock:
+            dead = [i for i in self.order if self.jobs[i].status in ("done", "error", "cancelled")]
+            for i in dead:
+                self.order.remove(i)
+                self.jobs.pop(i, None)
+        return len(dead)
+
+    # -- worker
+    def _run(self, job: Job) -> None:
+        with self._sem:
+            if job._cancel.is_set():
+                job.status, job.finished = "cancelled", time.time()
+                return
+            try:
+                job.status = "probing"
+                info = probe(job.url, job.opts)
+                job.title = info.get("title") or job.url
+                job.status = "downloading"
+                os.makedirs(job.opts.out_dir, exist_ok=True)
+                with yt_dlp.YoutubeDL(build_opts(job.opts, [lambda d: self._hook(job, d)])) as ydl:
+                    ydl.download([job.url])
+                if job.status != "cancelled":
+                    job.status, job.percent = "done", 100.0
+            except Cancelled:
+                job.status, job.error = "cancelled", ""
+            except DrmProtected as e:
+                job.status, job.error = "error", f"DRM: {e}"
+            except DownloadError as e:
+                msg = str(e)
+                job.status = "cancelled" if "cancel" in msg.lower() else "error"
+                job.error = "" if job.status == "cancelled" else _clean(msg)
+            except Exception as e:  # noqa: BLE001 - surface anything to the UI
+                job.status, job.error = "error", _clean(f"{type(e).__name__}: {e}")
+            finally:
+                job.finished = time.time()
+
+    def _hook(self, job: Job, d: dict) -> None:
+        if job._cancel.is_set():
+            raise Cancelled("cancelled by user")
+        st = d.get("status")
+        if st == "downloading":
+            job.status = "downloading"
+            job.downloaded = d.get("downloaded_bytes") or 0
+            job.total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+            job.speed = d.get("speed") or 0.0
+            job.eta = d.get("eta") or 0
+            if job.total:
+                job.percent = 100.0 * job.downloaded / job.total
+            elif d.get("fragment_index") and d.get("fragment_count"):
+                job.percent = 100.0 * d["fragment_index"] / d["fragment_count"]
+            if d.get("filename"):
+                job.filename = d["filename"]
+        elif st == "finished":
+            job.percent = 100.0
+            job.status = "processing"
+            if d.get("filename"):
+                job.filename = d["filename"]
+        elif d.get("postprocessor"):
+            job.status = "processing"
+            fp = (d.get("info_dict") or {}).get("filepath")
+            if fp:
+                job.filename = fp
+
+
+def _clean(msg: str) -> str:
+    msg = msg.replace("ERROR: ", "").strip()
+    return msg.splitlines()[0][:400] if msg else "unknown error"
+
+
+# ---------------------------------------------------------------- blocking API
+
+
+def download(url: str, o: Options, on_progress=None) -> str:
+    """Synchronous single download. Returns the final file path."""
+    result: dict[str, str] = {}
+
+    def hook(d: dict) -> None:
+        if d.get("status") == "finished" and d.get("filename"):
+            result["path"] = d["filename"]
+        fp = (d.get("info_dict") or {}).get("filepath")
+        if fp:
+            result["path"] = fp
+        if on_progress:
+            on_progress(d)
+
+    probe(url, o)  # raises DrmProtected before we write anything to disk
+    os.makedirs(o.out_dir, exist_ok=True)
+    with yt_dlp.YoutubeDL(build_opts(o, [hook])) as ydl:
+        ydl.download([url])
+    return result.get("path", "")
+
+
+def ffmpeg_version() -> str:
+    if not have_ffmpeg():
+        return ""
+    try:
+        out = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True, timeout=5)
+        return out.stdout.splitlines()[0] if out.stdout else "ffmpeg"
+    except Exception:  # noqa: BLE001
+        return "ffmpeg"
+
+
+def engine_info() -> dict:
+    return {
+        "yt_dlp": yt_dlp.version.__version__,
+        "python": sys.version.split()[0],
+        "ffmpeg": ffmpeg_version(),
+        "default_dir": DEFAULT_DIR,
+        "presets": list(PRESETS),
+    }

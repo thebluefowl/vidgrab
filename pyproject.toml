@@ -1,0 +1,16 @@
+[project]
+name = "vidgrab"
+version = "0.1.0"
+description = "Download streaming video (HLS/DASH/progressive) from the web. No DRM circumvention."
+requires-python = ">=3.10"
+dependencies = ["yt-dlp>=2025.1.1"]
+
+[project.scripts]
+vidgrab = "vidgrab.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["vidgrab"]

@@ -1,0 +1,170 @@
+"""Command line front end."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+
+from . import core
+
+
+def _fmt_size(n: float | None) -> str:
+    if not n:
+        return "?"
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1024:
+            return f"{n:.0f}{unit}" if unit == "B" else f"{n:.1f}{unit}"
+        n /= 1024
+    return f"{n:.1f}PB"
+
+
+def _add_common(p: argparse.ArgumentParser) -> None:
+    p.add_argument("-f", "--format", default="best",
+                   help="preset (%s) or raw yt-dlp selector/format_id" % "|".join(core.PRESETS))
+    p.add_argument("-o", "--out", default=core.DEFAULT_DIR, help="output directory")
+    p.add_argument("-t", "--template", default=core.Options.template, help="yt-dlp output template")
+    p.add_argument("-a", "--audio", action="store_true", help="extract audio only")
+    p.add_argument("--audio-codec", default="mp3", help="mp3|m4a|opus|flac|wav")
+    p.add_argument("--remux", default="", help="remux container, e.g. mp4/mkv")
+    p.add_argument("--subs", action="store_true", help="download subtitles")
+    p.add_argument("--sub-langs", default="en.*")
+    p.add_argument("--embed-subs", action="store_true")
+    p.add_argument("--thumb", action="store_true", help="embed thumbnail")
+    p.add_argument("--sponsorblock", action="store_true", help="strip sponsor segments")
+    p.add_argument("--playlist", action="store_true", help="grab whole playlist/channel")
+    p.add_argument("-n", "--connections", type=int, default=5, help="parallel fragment downloads")
+    p.add_argument("--limit-rate", default="", help="e.g. 2M or 500K")
+    p.add_argument("--proxy", default="")
+    p.add_argument("--referer", default="")
+    p.add_argument("--user-agent", default="")
+    p.add_argument("--cookies-from-browser", default="",
+                   help="chrome|safari|firefox|edge|brave|chromium|opera|vivaldi")
+    p.add_argument("--cookies", default="", help="path to a Netscape cookies.txt")
+    p.add_argument("-H", "--header", action="append", default=[], metavar="K:V",
+                   help="extra HTTP header (repeatable)")
+
+
+def _parse_rate(s: str) -> int:
+    if not s:
+        return 0
+    s = s.strip().upper()
+    mult = {"K": 1024, "M": 1024**2, "G": 1024**3}.get(s[-1], 1)
+    return int(float(s[:-1] if mult > 1 else s) * mult)
+
+
+def _options(a: argparse.Namespace) -> core.Options:
+    headers = {}
+    for h in a.header:
+        if ":" in h:
+            k, v = h.split(":", 1)
+            headers[k.strip()] = v.strip()
+    return core.Options(
+        fmt=a.format, out_dir=a.out, template=a.template, playlist=a.playlist,
+        audio_only=a.audio, audio_codec=a.audio_codec, remux=a.remux,
+        subtitles=a.subs, sub_langs=a.sub_langs, embed_subs=a.embed_subs,
+        thumbnail=a.thumb, sponsorblock=a.sponsorblock, connections=a.connections,
+        rate_limit=_parse_rate(a.limit_rate), proxy=a.proxy, referer=a.referer,
+        user_agent=a.user_agent, cookies_from_browser=a.cookies_from_browser,
+        cookie_file=a.cookies, headers=headers,
+    )
+
+
+def cmd_get(a: argparse.Namespace) -> int:
+    o = _options(a)
+    if not core.have_ffmpeg():
+        print("[!] ffmpeg not found — falling back to single-file formats "
+              "(no video+audio merge, no audio conversion). brew install ffmpeg", file=sys.stderr)
+    mgr = core.Manager(workers=a.jobs)
+    jobs = [mgr.submit(u, o) for u in a.urls]
+    last = ""
+    while any(j.status not in ("done", "error", "cancelled") for j in jobs):
+        active = [j for j in jobs if j.status in ("probing", "downloading", "processing")]
+        line = " | ".join(
+            f"{(j.title or j.url)[:34]} {j.percent:5.1f}% {_fmt_size(j.speed)}/s" for j in active[:3]
+        ) or "waiting"
+        done = sum(1 for j in jobs if j.status == "done")
+        line = f"[{done}/{len(jobs)}] {line}"
+        if line != last:
+            print("\r\033[K" + line[:160], end="", flush=True)
+            last = line
+        time.sleep(0.3)
+    print("\r\033[K", end="")
+    rc = 0
+    for j in jobs:
+        if j.status == "done":
+            print(f"ok      {j.filename or j.title}")
+        else:
+            rc = 1
+            print(f"{j.status:<7} {j.title or j.url}: {j.error}", file=sys.stderr)
+    return rc
+
+
+def cmd_formats(a: argparse.Namespace) -> int:
+    info = core.probe(a.url, _options(a))
+    if info["kind"] == "playlist":
+        print(f"playlist: {info['title']} ({info['count']} items)")
+        for i, e in enumerate(info["entries"], 1):
+            print(f"{i:4}. {e['title']}  {e['url']}")
+        return 0
+    print(f"{info['title']}  [{info['extractor']}]  {info.get('duration') or '?'}s")
+    print(f"{'id':<16}{'ext':<6}{'res':<11}{'fps':<5}{'size':<9}{'proto':<10}codec")
+    for f in info["formats"]:
+        res = f"{f['width']}x{f['height']}" if f.get("height") else ("audio" if f.get("acodec") not in (None, "none") else "-")
+        codec = f"{(f.get('vcodec') or '-').split('.')[0]}/{(f.get('acodec') or '-').split('.')[0]}"
+        print(f"{str(f['format_id']):<16}{str(f['ext']):<6}{res:<11}"
+              f"{str(f.get('fps') or '-'):<5}{_fmt_size(f.get('filesize')):<9}"
+              f"{str(f.get('protocol') or '-'):<10}{codec}")
+    return 0
+
+
+def cmd_ui(a: argparse.Namespace) -> int:
+    from .server import serve
+    serve(a.host, a.port, not a.no_browser)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="vidgrab",
+        description="Download streaming video (HLS/DASH/progressive) from the web. "
+                    "DRM-protected streams are refused.",
+    )
+    sub = ap.add_subparsers(dest="cmd")
+
+    g = sub.add_parser("get", help="download one or more URLs")
+    g.add_argument("urls", nargs="+")
+    g.add_argument("-j", "--jobs", type=int, default=3, help="concurrent downloads")
+    _add_common(g)
+    g.set_defaults(func=cmd_get)
+
+    f = sub.add_parser("formats", help="list available formats for a URL")
+    f.add_argument("url")
+    _add_common(f)
+    f.set_defaults(func=cmd_formats)
+
+    u = sub.add_parser("ui", help="start the local web UI")
+    u.add_argument("--host", default="127.0.0.1")
+    u.add_argument("-p", "--port", type=int, default=8719)
+    u.add_argument("--no-browser", action="store_true")
+    u.set_defaults(func=cmd_ui)
+
+    sub.add_parser("doctor", help="show engine versions and paths").set_defaults(
+        func=lambda a: (print("\n".join(f"{k:<12}{v}" for k, v in core.engine_info().items())), 0)[1]
+    )
+
+    a = ap.parse_args(argv)
+    if not getattr(a, "func", None):
+        ap.print_help()
+        return 2
+    try:
+        return a.func(a)
+    except core.DrmProtected as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 3
+    except KeyboardInterrupt:
+        print("\naborted", file=sys.stderr)
+        return 130
+    except Exception as e:  # noqa: BLE001
+        print(f"error: {core._clean(str(e))}", file=sys.stderr)
+        return 1
