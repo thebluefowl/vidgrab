@@ -9,19 +9,27 @@ you have the right to download.
 
 ## Install
 
-With [mise](https://mise.jdx.dev) — pins python, uv and **ffmpeg**, no system installs:
-
 ```bash
 git clone git@github.com:thebluefowl/vidgrab.git && cd vidgrab
-mise trust && mise install
-mise run doctor
+./install.sh
 ```
 
-Every task (`ui`, `get`, `formats`, `doctor`, `update`) creates `.venv` and installs
-yt-dlp on first run, so `mise run ui` alone is enough.
+That installs everything missing and then opens the UI: mise itself (via brew, or
+https://mise.run), then python + uv + ffmpeg through mise, aria2 through your system
+package manager (brew/apt/dnf/pacman/zypper), then `.venv` + yt-dlp. Re-runnable — it
+only fills gaps. `./install.sh --no-run` to set up without launching.
 
-Without mise, `./vidgrab.sh <cmd>` bootstraps a plain venv instead — but then ffmpeg is
-on you (`brew install ffmpeg`).
+Afterwards:
+
+```bash
+./run.sh            # open the UI (re-runs install.sh if something is missing)
+mise run get -- URL # command line
+mise run update     # refresh yt-dlp extractors
+```
+
+`mise.toml` pins the toolchain and every task (`ui`, `get`, `formats`, `doctor`,
+`update`) creates `.venv` on first use. Without mise, `./vidgrab.sh <cmd>` bootstraps a
+plain venv — but then ffmpeg is on you.
 
 ### Why ffmpeg matters
 
@@ -37,8 +45,7 @@ is passed through untouched, since you asked for something specific.
 ## Web UI
 
 ```bash
-mise run ui                  # http://127.0.0.1:8719 , opens your browser
-./vidgrab.sh ui              # same, venv-only path
+./run.sh                     # http://127.0.0.1:8719 , opens your browser
 ```
 
 Paste URLs (one per line) → **Inspect** to see the format table → click a row to pin an
@@ -49,14 +56,16 @@ Finder. Binds to loopback only.
 ## CLI
 
 ```bash
-./vidgrab.sh get URL...                          # best quality
-./vidgrab.sh get URL -f 1080p -o ~/Movies
-./vidgrab.sh get URL -a --audio-codec mp3        # audio only
-./vidgrab.sh get URL --subs --embed-subs --thumb
-./vidgrab.sh get PLAYLIST_URL --playlist -j 4    # 4 concurrent downloads
-./vidgrab.sh formats URL                         # list every available format
-./vidgrab.sh update                              # upgrade yt-dlp extractors
+mise run get -- URL...                          # best quality
+mise run get -- URL -f 1080p -o ~/Movies
+mise run get -- URL -a --audio-codec mp3        # audio only
+mise run get -- URL --subs --embed-subs --thumb
+mise run get -- PLAYLIST_URL --playlist -j 4    # 4 concurrent downloads
+mise run formats -- URL                         # list every available format
+mise run update                                 # upgrade yt-dlp extractors
 ```
+
+`./vidgrab.sh get URL …` works the same way without mise.
 
 Presets: `best 2160p 1440p 1080p 720p 480p smallest audio`. Anything else you pass to
 `-f` goes straight through as a yt-dlp format selector or `format_id`, so
@@ -77,15 +86,36 @@ This reuses *your own* session; it is not a DRM bypass.
 Grab the `.m3u8`/`.mpd` from DevTools → Network → filter `m3u8`, then pass it directly.
 Some CDNs check `Referer` — add `--referer <page url>`.
 
-### Throttling / networking
+### Speed
 
-`--limit-rate 2M`, `-n/--connections 8` (parallel fragments), `--proxy socks5://…`.
+Defaults: 8 parallel fragments, 10MB ranged requests, 1MB socket buffer, and a 100KB/s
+throttle floor that re-extracts a stalled stream instead of riding it out. `aria2c` is
+used automatically when installed.
+
+```bash
+mise run get -- URL -n 16                  # more parallel fragments (HLS/DASH)
+mise run get -- URL --downloader aria2c    # force aria2c (-x16 -s16 -k1M)
+mise run get -- URL --downloader native    # force yt-dlp's own downloader
+mise run get -- URL --chunk-size 0         # one long request instead of ranged
+mise run get -- URL --throttle-floor 0     # never re-extract on a slow stream
+mise run get -- URL --limit-rate 2M        # cap instead
+```
+
+What actually helps depends on the source. On a 64MB fragmented HLS variant from a
+well-provisioned CDN, native and aria2c measured 8.9s vs 9.5s — the link was the
+bottleneck and fragments were already parallel. aria2c wins on single-file progressive
+downloads and hosts that throttle one long-lived connection; `-n 16` matters more on
+fragmented streams.
+
+Also: `--proxy socks5://…`, and `-j N` for concurrent downloads across URLs.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `vidgrab/core.py` | engine: probe, DRM refusal, format presets, threaded job manager |
+| `install.sh` | one-shot dependency bootstrap, mise included |
+| `run.sh` | open the UI |
+| `vidgrab/core.py` | engine: probe, DRM refusal, format presets, downloader tuning, threaded job manager |
 | `vidgrab/server.py` | stdlib HTTP server + JSON API (`/api/probe`, `/api/download`, `/api/jobs`, …) |
 | `vidgrab/cli.py` | argparse front end |
 | `web/index.html` | single-file UI, no build step |

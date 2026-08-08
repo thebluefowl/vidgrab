@@ -4,6 +4,8 @@ uv = "latest"
 # ffmpeg is what makes multi-file variants work: DASH/HLS adaptive streams ship
 # video and audio as separate tracks, and merging them needs it.
 ffmpeg = "latest"
+# aria2c (multi-connection HTTP, used automatically when present) is installed by
+# ./install.sh from a package manager — mise only has a source-build plugin for it.
 
 [env]
 _.python.venv = { path = ".venv", create = true, uv_create_args = ["--seed"] }

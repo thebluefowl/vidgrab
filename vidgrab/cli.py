@@ -33,7 +33,13 @@ def _add_common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--thumb", action="store_true", help="embed thumbnail")
     p.add_argument("--sponsorblock", action="store_true", help="strip sponsor segments")
     p.add_argument("--playlist", action="store_true", help="grab whole playlist/channel")
-    p.add_argument("-n", "--connections", type=int, default=5, help="parallel fragment downloads")
+    p.add_argument("-n", "--connections", type=int, default=8, help="parallel fragment downloads")
+    p.add_argument("--downloader", default="auto", choices=("auto", "native", "aria2c"),
+                   help="auto uses aria2c when installed")
+    p.add_argument("--chunk-size", default="10M", help="ranged-request size, 0 to disable")
+    p.add_argument("--buffer-size", default="1M", help="socket read size")
+    p.add_argument("--throttle-floor", default="100K",
+                   help="re-extract when speed drops below this, 0 to disable")
     p.add_argument("--limit-rate", default="", help="e.g. 2M or 500K")
     p.add_argument("--proxy", default="")
     p.add_argument("--referer", default="")
@@ -64,6 +70,8 @@ def _options(a: argparse.Namespace) -> core.Options:
         audio_only=a.audio, audio_codec=a.audio_codec, remux=a.remux,
         subtitles=a.subs, sub_langs=a.sub_langs, embed_subs=a.embed_subs,
         thumbnail=a.thumb, sponsorblock=a.sponsorblock, connections=a.connections,
+        downloader=a.downloader, buffer_size=_parse_rate(a.buffer_size) or 1 << 20,
+        chunk_size=_parse_rate(a.chunk_size), throttle_floor=_parse_rate(a.throttle_floor),
         rate_limit=_parse_rate(a.limit_rate), proxy=a.proxy, referer=a.referer,
         user_agent=a.user_agent, cookies_from_browser=a.cookies_from_browser,
         cookie_file=a.cookies, headers=headers,

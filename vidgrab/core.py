@@ -62,6 +62,20 @@ def have_ffmpeg() -> bool:
     return shutil.which("ffmpeg") is not None
 
 
+def have_aria2() -> bool:
+    return shutil.which("aria2c") is not None
+
+
+# aria2c opens its own connections per file, so it beats the native downloader on
+# progressive files by a wide margin. -x/-s = connections per download, -k = split
+# size, file-allocation=none avoids stalling on a big preallocate.
+ARIA2_ARGS = [
+    "-x16", "-s16", "-k1M", "--file-allocation=none", "--console-log-level=warn",
+    "--summary-interval=0", "--min-split-size=1M", "--max-tries=10",
+    "--retry-wait=2", "--timeout=20", "--http-accept-gzip=true",
+]
+
+
 def _base_opts(o: "Options") -> dict[str, Any]:
     opts: dict[str, Any] = {
         "quiet": True,
@@ -75,7 +89,19 @@ def _base_opts(o: "Options") -> dict[str, Any]:
         "restrictfilenames": False,
         "windowsfilenames": False,
         "http_headers": dict(o.headers) if o.headers else {},
+        # Bigger socket reads mean fewer syscalls on fast links.
+        "buffersize": o.buffer_size,
+        # Hosts that throttle a single long-lived request usually don't throttle
+        # a sequence of ranged requests. 0 disables chunking.
+        "http_chunk_size": o.chunk_size or None,
+        # If a stream crawls below this, re-extract instead of riding it out.
+        "throttledratelimit": o.throttle_floor or None,
     }
+    if o.downloader == "aria2c" or (o.downloader == "auto" and have_aria2()):
+        opts["external_downloader"] = {"default": "aria2c"}
+        opts["external_downloader_args"] = {"aria2c": list(ARIA2_ARGS)}
+        # aria2c manages its own parallelism; yt-dlp's fragment pool would fight it.
+        opts.pop("http_chunk_size", None)
     if o.cookies_from_browser:
         # yt-dlp wants a tuple: (browser, profile, keyring, container)
         opts["cookiesfrombrowser"] = (o.cookies_from_browser, None, None, None)
@@ -109,7 +135,11 @@ class Options:
     thumbnail: bool = False
     metadata: bool = True
     sponsorblock: bool = False
-    connections: int = 5
+    connections: int = 8  # parallel fragments (HLS/DASH) — native downloader only
+    downloader: str = "auto"  # auto (aria2c if present) | native | aria2c
+    buffer_size: int = 1 << 20  # socket read size
+    chunk_size: int = 10 << 20  # ranged-request size, 0 = one long request
+    throttle_floor: int = 100 << 10  # re-extract if speed drops below this, 0 = off
     rate_limit: int = 0  # bytes/sec, 0 = unlimited
     proxy: str = ""
     referer: str = ""
@@ -437,6 +467,7 @@ def engine_info() -> dict:
         "yt_dlp": yt_dlp.version.__version__,
         "python": sys.version.split()[0],
         "ffmpeg": ffmpeg_version(),
+        "aria2c": "yes" if have_aria2() else "",
         "default_dir": DEFAULT_DIR,
         "presets": list(PRESETS),
     }
