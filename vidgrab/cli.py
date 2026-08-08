@@ -34,8 +34,9 @@ def _add_common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--sponsorblock", action="store_true", help="strip sponsor segments")
     p.add_argument("--playlist", action="store_true", help="grab whole playlist/channel")
     p.add_argument("-n", "--connections", type=int, default=8, help="parallel fragment downloads")
-    p.add_argument("--downloader", default="auto", choices=("auto", "native", "aria2c"),
-                   help="auto uses aria2c when installed")
+    p.add_argument("--downloader", default="native", choices=("native", "aria2c", "auto"),
+                   help="native reports live progress; aria2c is faster on some hosts "
+                        "but reports none (progress is polled off disk instead)")
     p.add_argument("--chunk-size", default="10M", help="ranged-request size, 0 to disable")
     p.add_argument("--buffer-size", default="1M", help="socket read size")
     p.add_argument("--throttle-floor", default="100K",

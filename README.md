@@ -107,6 +107,25 @@ bottleneck and fragments were already parallel. aria2c wins on single-file progr
 downloads and hosts that throttle one long-lived connection; `-n 16` matters more on
 fragmented streams.
 
+**native is the default on purpose.** On a single-file download aria2c owns the whole
+transfer and yt-dlp emits no progress events, so the UI would sit at "downloading 0%"
+until the file landed. With aria2c selected, progress is polled off the growing file on
+disk instead, and if aria2c fails outright — some hosts ignore `Range` requests — the
+job retries once on the native downloader.
+
+### Resuming
+
+Interrupted downloads resume; just run the same command or re-paste the URL.
+
+- Progressive files continue from the partial `.part` file.
+- Fragmented streams (HLS/DASH) keep `.part-FragNNN.part` plus a `.ytdl` index and pick
+  up at the last completed fragment.
+- aria2c resumes from its own `.aria2` control file.
+
+The queue itself is in memory: restarting the server clears the job list, but the
+partial files survive, so re-submitting continues rather than starting over. Same for a
+job you stopped with **Stop**.
+
 Also: `--proxy socks5://…`, and `-j N` for concurrent downloads across URLs.
 
 ## Layout

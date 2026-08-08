@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import yt_dlp
@@ -73,7 +73,12 @@ ARIA2_ARGS = [
     "-x16", "-s16", "-k1M", "--file-allocation=none", "--console-log-level=warn",
     "--summary-interval=0", "--min-split-size=1M", "--max-tries=10",
     "--retry-wait=2", "--timeout=20", "--http-accept-gzip=true",
+    "--continue=true",  # resume from aria2's .aria2 control file
 ]
+
+
+def external_active(o: "Options") -> bool:
+    return o.downloader == "aria2c" or (o.downloader == "auto" and have_aria2())
 
 
 def _base_opts(o: "Options") -> dict[str, Any]:
@@ -97,7 +102,7 @@ def _base_opts(o: "Options") -> dict[str, Any]:
         # If a stream crawls below this, re-extract instead of riding it out.
         "throttledratelimit": o.throttle_floor or None,
     }
-    if o.downloader == "aria2c" or (o.downloader == "auto" and have_aria2()):
+    if external_active(o):
         opts["external_downloader"] = {"default": "aria2c"}
         opts["external_downloader_args"] = {"aria2c": list(ARIA2_ARGS)}
         # aria2c manages its own parallelism; yt-dlp's fragment pool would fight it.
@@ -136,7 +141,10 @@ class Options:
     metadata: bool = True
     sponsorblock: bool = False
     connections: int = 8  # parallel fragments (HLS/DASH) — native downloader only
-    downloader: str = "auto"  # auto (aria2c if present) | native | aria2c
+    # native by default: aria2c takes over the whole transfer on single-file
+    # downloads, which means yt-dlp emits no progress at all. Opt in when you
+    # want it; progress is then polled off the file on disk instead.
+    downloader: str = "native"  # native | aria2c | auto (aria2c if installed)
     buffer_size: int = 1 << 20  # socket read size
     chunk_size: int = 10 << 20  # ranged-request size, 0 = one long request
     throttle_floor: int = 100 << 10  # re-extract if speed drops below this, 0 = off
@@ -299,6 +307,7 @@ class Job:
     error: str = ""
     started: float = field(default_factory=time.time)
     finished: float = 0.0
+    _external_failed: bool = False
     _cancel: threading.Event = field(default_factory=threading.Event, repr=False)
 
     def as_dict(self) -> dict:
@@ -318,6 +327,8 @@ class Job:
             "finished": self.finished,
             "format": self.opts.fmt,
             "out_dir": self.opts.out_dir,
+            "downloader": self.opts.downloader,
+            "external_failed": self._external_failed,
         }
 
 
@@ -371,14 +382,30 @@ class Manager:
             if job._cancel.is_set():
                 job.status, job.finished = "cancelled", time.time()
                 return
+            poller: threading.Thread | None = None
             try:
                 job.status = "probing"
                 info = probe(job.url, job.opts)
                 job.title = info.get("title") or job.url
                 job.status = "downloading"
                 os.makedirs(job.opts.out_dir, exist_ok=True)
-                with yt_dlp.YoutubeDL(build_opts(job.opts, [lambda d: self._hook(job, d)])) as ydl:
-                    ydl.download([job.url])
+                if external_active(job.opts):
+                    # aria2c runs the transfer itself, so yt-dlp's progress hooks
+                    # stay silent. Watch the growing file instead.
+                    job.total = _expected_size(info, job.opts)
+                    poller = threading.Thread(target=self._poll_disk, args=(job,), daemon=True)
+                    poller.start()
+                try:
+                    self._download(job)
+                except DownloadError:
+                    if not external_active(job.opts) or job._cancel.is_set():
+                        raise
+                    # aria2c fails outright on hosts that ignore Range requests.
+                    # The native downloader handles those, so retry once there.
+                    job._external_failed = True
+                    job.opts = replace(job.opts, downloader="native")
+                    job.percent, job.downloaded = 0.0, 0
+                    self._download(job)
                 if job.status != "cancelled":
                     job.status, job.percent = "done", 100.0
             except Cancelled:
@@ -393,6 +420,26 @@ class Manager:
                 job.status, job.error = "error", _clean(f"{type(e).__name__}: {e}")
             finally:
                 job.finished = time.time()
+
+    def _download(self, job: Job) -> None:
+        with yt_dlp.YoutubeDL(build_opts(job.opts, [lambda d: self._hook(job, d)])) as ydl:
+            ydl.download([job.url])
+
+    def _poll_disk(self, job: Job) -> None:
+        """Synthesize progress from file growth while an external downloader runs."""
+        prev, prev_t = 0, time.time()
+        while job.status in ("downloading", "processing") and not job._cancel.is_set():
+            time.sleep(0.5)
+            size = _largest_recent(job.opts.out_dir, since=job.started)
+            now = time.time()
+            if size > prev:
+                dt = max(now - prev_t, 1e-3)
+                job.speed = (size - prev) / dt
+                job.downloaded = size
+                if job.total:
+                    job.percent = min(99.0, 100.0 * size / job.total)
+                    job.eta = int((job.total - size) / job.speed) if job.speed else 0
+                prev, prev_t = size, now
 
     def _hook(self, job: Job, d: dict) -> None:
         if job._cancel.is_set():
@@ -420,6 +467,39 @@ class Manager:
             fp = (d.get("info_dict") or {}).get("filepath")
             if fp:
                 job.filename = fp
+
+
+def _largest_recent(path: str, since: float = 0.0) -> int:
+    """Size of the biggest file in `path` touched at or after `since`.
+
+    Deliberately not a sum: a download in flight is briefly present twice, as
+    `foo.mp4.part` and as `foo.mp4`, and summing reports more bytes than exist.
+    """
+    biggest = 0
+    try:
+        with os.scandir(path) as it:
+            for e in it:
+                try:
+                    st = e.stat()
+                except OSError:
+                    continue
+                if e.is_file() and st.st_mtime >= since - 1:
+                    biggest = max(biggest, st.st_size)
+    except OSError:
+        return 0
+    return biggest
+
+
+def _expected_size(info: dict, o: Options) -> int:
+    """Best-effort final size, for percentages when yt-dlp reports none."""
+    formats = info.get("formats") or []
+    if not formats:
+        return 0
+    exact = next((f for f in formats if str(f.get("format_id")) == str(o.fmt)), None)
+    if exact and exact.get("filesize"):
+        return int(exact["filesize"])
+    known = [f["filesize"] for f in formats if f.get("filesize")]
+    return int(max(known)) if known else 0
 
 
 def _clean(msg: str) -> str:
