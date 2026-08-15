@@ -1,7 +1,8 @@
 # vidgrab
 
 Download streaming video from the web — progressive files, HLS (`.m3u8`), DASH (`.mpd`),
-and any site yt-dlp has an extractor for. Local web UI + CLI, one dependency.
+and any site yt-dlp has an extractor for. A desktop app, a browser UI and a CLI, all the
+same engine.
 
 **DRM is out of scope.** Streams encrypted with Widevine / PlayReady / FairPlay are
 detected during probe and refused before anything touches disk. Only download content
@@ -22,13 +23,14 @@ only fills gaps. `./install.sh --no-run` to set up without launching.
 Afterwards:
 
 ```bash
-./run.sh            # open the UI (re-runs install.sh if something is missing)
+mise run app        # the desktop window
+./run.sh            # the browser UI (re-runs install.sh if something is missing)
 mise run get -- URL # command line
 mise run update     # refresh yt-dlp extractors
 ```
 
-`mise.toml` pins the toolchain and every task (`ui`, `get`, `formats`, `doctor`,
-`update`) creates `.venv` on first use. Without mise, `./vidgrab.sh <cmd>` bootstraps a
+`mise.toml` pins the toolchain and every task (`app`, `ui`, `get`, `formats`, `doctor`,
+`bundle`, `update`) creates `.venv` on first use. Without mise, `./vidgrab.sh <cmd>` bootstraps a
 plain venv — but then ffmpeg is on you.
 
 ### Why ffmpeg matters
@@ -42,39 +44,62 @@ Without it, vidgrab downgrades your request to a single already-muxed file
 the post-processors. Presets get downgraded; a raw `-f` selector or explicit format id
 is passed through untouched, since you asked for something specific.
 
-## The app
+## The desktop app
 
 ```bash
-./make-app.sh --install      # builds vidgrab.app, copies it to /Applications
+mise run app                 # run it from source
+mise run bundle              # build dist/vidgrab.app
+./make-app.sh --install      # build it and copy to /Applications
 ```
 
-Double-click it: starts the server if it isn't already running, watches your clipboard,
-opens the UI, reuses a running instance rather than starting a second. It's a background
-app, so no dock window. Logs land in `~/Library/Logs/vidgrab.log`. macOS only —
-elsewhere use `./run.sh`.
+The window is [pywebview](https://pywebview.flowrl.com/) around the same page the browser
+UI serves: the HTTP server still runs, bound to loopback, and is started and stopped with
+the window. `make-app.sh` freezes the lot with PyInstaller — Python, yt-dlp and the page
+all inside a ~44MB `.app`, no venv and no terminal. ffmpeg and aria2c are still looked up
+on `PATH`.
 
-## Web UI
+The bundled binary is still the CLI:
 
 ```bash
-./run.sh                     # http://127.0.0.1:8719 , opens your browser
+dist/vidgrab.app/Contents/MacOS/vidgrab get URL
 ```
 
-Paste a link, pick a quality, **Save video**. Everything else is folded away: everyday
-extras (audio only, subtitles, trim, folder organization, playlists, clipboard watching)
-under **More options**, and sign-in cookies, proxy, transfer method and filename patterns
-under **Advanced**. **Check link** shows what a page actually offers, and clicking a row
-in that table pins that exact version.
+macOS only for the bundle; the window itself works anywhere pywebview does.
 
-The queue splits into what's saving now and what's finished, with live progress, speed,
-time remaining, a Stop button, and Show file. Binds to loopback only.
+## The UI
 
-Three ways to get a link in without touching the UI:
+```bash
+mise run app                 # native window
+./run.sh                     # or a browser tab, http://127.0.0.1:8719
+```
 
+Paste a link, pick a quality, **Save video** (or ⌘/Ctrl+Enter). Everything else is folded
+away: everyday extras (audio only, subtitles, trim, folder organization, playlists,
+clipboard watching) under **More options**, and sign-in cookies, proxy, transfer method
+and filename patterns under **Advanced**. **Check link** shows what a page actually
+offers, and clicking a row in that table pins that exact version.
+
+The queue splits into what's saving now and what's finished, with live progress, speed and
+time remaining. Finished jobs get **Play** and **Show file**; failed and stopped ones get
+**Try again**, which resubmits the original URL and settings and resumes from the partial
+file rather than starting over.
+
+The gear in the corner holds what applies to the app rather than to one download:
+appearance (auto/light/dark), the default folder and starting quality, how many downloads
+run at once, clipboard watching, notifications, and whether unfinished jobs resume at
+launch. Changes take effect immediately and are remembered in
+`~/.local/state/vidgrab/settings.json`.
+
+Engine failures are translated before they are shown — a 403 says to try browser cookies,
+a login wall says which control to reach for, DRM says it will not be bypassed. The
+original yt-dlp text stays on hover.
+
+Ways to get a link in without typing:
+
+- **Drag a link onto the window** from any browser.
 - **Watch my clipboard** (More options) — copy any video link and it saves itself.
-- **Bookmarklet** — drag the link in More options to your bookmarks bar, then click it on
-  any video page.
-- **`?url=`** — `http://127.0.0.1:8719/?url=<encoded>&auto=1` queues immediately, which is
-  what the bookmarklet and any Shortcut or share-sheet you build should hit.
+- **`?url=`** — `http://127.0.0.1:8719/?url=<encoded>&auto=1` queues immediately, for any
+  Shortcut or share-sheet you want to point at it. Browser UI only.
 
 ## Saving part of a video
 
@@ -194,24 +219,56 @@ Also: `--proxy socks5://…`, and `-j N` for concurrent downloads across URLs.
 | Path | What |
 |---|---|
 | `install.sh` | one-shot dependency bootstrap, mise included |
-| `run.sh` | open the UI |
-| `make-app.sh` | build `vidgrab.app` for macOS |
+| `run.sh` | open the browser UI |
+| `make-app.sh` | freeze `dist/vidgrab.app` with PyInstaller |
+| `vidgrab.spec` | PyInstaller recipe (bundles yt-dlp, pywebview and `web/`) |
+| `packaging/` | frozen entry point and the app icon |
 | `vidgrab/core.py` | engine: probe, DRM refusal, presets, sections, layouts, downloader tuning, job manager |
-| `vidgrab/server.py` | stdlib HTTP server + JSON API (`/api/probe`, `/api/download`, `/api/jobs`, `/api/watch`, …) |
+| `vidgrab/server.py` | stdlib HTTP server + JSON API (`/api/probe`, `/api/download`, `/api/jobs`, `/api/retry`, …) |
+| `vidgrab/desktop.py` | the pywebview window and its native folder picker |
+| `vidgrab/settings.py` | app-level preferences behind the gear |
 | `vidgrab/state.py` | queue persistence and resume-on-launch |
 | `vidgrab/clipboard.py` | clipboard watcher (pbpaste / wl-paste / xclip / xsel) |
 | `vidgrab/notify.py` | desktop notifications |
 | `vidgrab/cli.py` | argparse front end |
-| `web/index.html` | single-file UI, no build step |
+| `frontend/` | the UI: Vue 3 + TypeScript + Vite |
+| `vidgrab/web/` | **build output** — what the server serves and PyInstaller embeds. Not source; run `mise run ui:build` |
+
+### Working on the UI
+
+```bash
+mise run ui:dev      # Vite with hot reload on :5273, API proxied to a running vidgrab
+mise run ui:build    # one-off production build into vidgrab/web
+```
+
+`ui:dev` proxies `/api` to `http://127.0.0.1:8719`, so start `mise run ui` (or the app) in
+another terminal first. Point it elsewhere with `VIDGRAB_API`.
+
+The palette and every shared class live in `frontend/src/styles.css` as plain global CSS
+rather than scoped blocks — the class names are shared across components and the colours
+are the app's identity.
 
 Install as a real command instead of the shell wrapper:
 
 ```bash
-pipx install .    # then: vidgrab ui
+mise run ui:build && pipx install .    # then: vidgrab app
 ```
 
 ## Notes
 
 - Live streams download until you hit Stop.
 - Sites break constantly; `./vidgrab.sh update` fixes most extractor failures.
-- Cancelling mid-download leaves `.part` files in the output dir.
+- Cancelling mid-download leaves `.part` files in the output dir — **Try again** uses them.
+- A host that accepts a connection and then goes quiet times out after 20s rather than
+  hanging the job forever.
+
+## Licence
+
+MIT — see [LICENSE](LICENSE).
+
+vidgrab is a front end for [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and
+drives [ffmpeg](https://ffmpeg.org/) and optionally [aria2](https://aria2.github.io/),
+which are separately licensed and not distributed with it. The desktop window uses
+[pywebview](https://pywebview.flowrl.com/) (BSD-3-Clause), and `make-app.sh` freezes with
+[PyInstaller](https://pyinstaller.org/), whose bootloader carries a GPL exception
+permitting the bundling of software under any licence.
