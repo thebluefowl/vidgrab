@@ -2,8 +2,29 @@
 name = "vidgrab"
 version = "0.1.0"
 description = "Download streaming video (HLS/DASH/progressive) from the web. No DRM circumvention."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Vishnu Jayadevan" }]
+keywords = ["video", "download", "yt-dlp", "hls", "dash"]
+classifiers = [
+    "Environment :: MacOS X",
+    "Environment :: Web Environment",
+    "Intended Audience :: End Users/Desktop",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Video",
+]
 requires-python = ">=3.10"
-dependencies = ["yt-dlp>=2025.1.1"]
+dependencies = [
+    "yt-dlp>=2025.1.1",
+    # The desktop window. On macOS this pulls in pyobjc's Cocoa and WebKit
+    # bindings; on Linux it uses GTK/QtWebEngine, on Windows WebView2.
+    "pywebview>=5.0",
+]
+
+[project.optional-dependencies]
+# Only needed to build the .app bundle, not to run from source.
+package = ["pyinstaller>=6.10"]
 
 [project.scripts]
 vidgrab = "vidgrab.cli:main"
@@ -12,5 +33,14 @@ vidgrab = "vidgrab.cli:main"
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
+[project.urls]
+Homepage = "https://github.com/thebluefowl/vidgrab"
+Source = "https://github.com/thebluefowl/vidgrab"
+
 [tool.setuptools]
 packages = ["vidgrab"]
+
+[tool.setuptools.package-data]
+# The built UI. Produced by `mise run ui:build`, so build the frontend before
+# building a wheel or the package ships without a UI.
+vidgrab = ["web/*", "web/assets/*"]

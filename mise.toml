@@ -1,6 +1,9 @@
 [tools]
 python = "3.12"
 uv = "latest"
+# The UI is a Vue app built by Vite; node is only needed to build it, never to
+# run vidgrab from a release bundle.
+node = "22"
 # ffmpeg is what makes multi-file variants work: DASH/HLS adaptive streams ship
 # video and audio as separate tracks, and merging them needs it.
 ffmpeg = "latest"
@@ -11,12 +14,36 @@ ffmpeg = "latest"
 _.python.venv = { path = ".venv", create = true, uv_create_args = ["--seed"] }
 
 [tasks.install]
-description = "Create .venv and install yt-dlp"
-run = "uv pip install -U yt-dlp"
+description = "Create .venv and install yt-dlp and the window toolkit"
+run = "uv pip install -U yt-dlp pywebview"
+
+[tasks."ui:deps"]
+description = "Install the UI's npm packages"
+dir = "frontend"
+run = "npm install"
+sources = ["frontend/package.json"]
+outputs = ["frontend/node_modules/.package-lock.json"]
+
+[tasks."ui:build"]
+description = "Build the Vue UI into vidgrab/web"
+depends = ["ui:deps"]
+dir = "frontend"
+run = "npm run build"
+
+[tasks."ui:dev"]
+description = "Vite dev server with hot reload, proxying the API to a running vidgrab"
+depends = ["ui:deps"]
+dir = "frontend"
+run = "npm run dev"
+
+[tasks.app]
+description = "Open the desktop window"
+depends = ["install", "ui:build"]
+run = "python -m vidgrab app"
 
 [tasks.ui]
-description = "Start the local web UI"
-depends = ["install"]
+description = "Start the web UI in a browser instead of a window"
+depends = ["install", "ui:build"]
 run = "python -m vidgrab ui"
 
 [tasks.get]
@@ -33,6 +60,10 @@ run = "python -m vidgrab formats"
 description = "Show engine versions and paths"
 depends = ["install"]
 run = "python -m vidgrab doctor"
+
+[tasks.bundle]
+description = "Build dist/vidgrab.app — a self-contained desktop app"
+run = ["uv pip install -U pyinstaller", "./make-app.sh"]
 
 [tasks.update]
 description = "Upgrade the yt-dlp extractor set"

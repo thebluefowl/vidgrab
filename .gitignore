@@ -4,4 +4,11 @@ __pycache__/
 *.part
 *.ytdl
 downloads/
-vidgrab.app/
+# PyInstaller output and the icon it renders from packaging/icon.svg.
+build/
+dist/
+packaging/vidgrab.icns
+vidgrab.egg-info/
+# The UI is built from frontend/ by Vite; the output is not source.
+vidgrab/web/
+frontend/node_modules/
