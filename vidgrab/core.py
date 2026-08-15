@@ -90,6 +90,9 @@ def _base_opts(o: "Options") -> dict[str, Any]:
         "ignoreerrors": False,
         "retries": 10,
         "fragment_retries": 20,
+        # Without this a host that accepts the connection and then says nothing
+        # hangs the job forever, with no progress and no error to show.
+        "socket_timeout": 20,
         "concurrent_fragment_downloads": o.connections,
         "restrictfilenames": False,
         "windowsfilenames": False,
@@ -395,6 +398,42 @@ class Job:
         }
 
 
+class Gate:
+    """A semaphore whose capacity can change while jobs are already waiting.
+
+    threading.Semaphore is fixed at construction, so raising the concurrent
+    download limit from the settings sheet would not reach anything already
+    queued. Lowering it never interrupts a download in flight; the extra workers
+    simply stop being replaced as they finish.
+    """
+
+    def __init__(self, limit: int) -> None:
+        self._cond = threading.Condition()
+        self._limit = max(1, int(limit))
+        self._held = 0
+
+    @property
+    def limit(self) -> int:
+        return self._limit
+
+    def set_limit(self, n: int) -> None:
+        with self._cond:
+            self._limit = max(1, int(n))
+            self._cond.notify_all()
+
+    def __enter__(self) -> "Gate":
+        with self._cond:
+            while self._held >= self._limit:
+                self._cond.wait()
+            self._held += 1
+        return self
+
+    def __exit__(self, *exc) -> None:
+        with self._cond:
+            self._held -= 1
+            self._cond.notify_all()
+
+
 class Manager:
     """Bounded thread pool of downloads with live progress per job."""
 
@@ -402,7 +441,7 @@ class Manager:
         self.jobs: dict[str, Job] = {}
         self.order: list[str] = []
         self._lock = threading.Lock()
-        self._sem = threading.Semaphore(workers)
+        self._sem = Gate(workers)
         self._counter = itertools.count()
         # on_change: queue membership or job status changed (used to persist).
         # on_finish: a job reached a terminal state (used to notify).
@@ -443,6 +482,14 @@ class Manager:
             job.finished = time.time()
         self._changed()
         return True
+
+    def set_workers(self, n: int) -> None:
+        """Change how many downloads may run at once, taking effect immediately."""
+        self._sem.set_limit(n)
+
+    @property
+    def workers(self) -> int:
+        return self._sem.limit
 
     def clear_finished(self) -> int:
         with self._lock:
