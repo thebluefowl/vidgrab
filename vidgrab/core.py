@@ -673,8 +673,13 @@ def ffmpeg_version() -> str:
 
 
 def engine_info() -> dict:
+    from . import engine_update
+
     return {
         "yt_dlp": yt_dlp.version.__version__,
+        # Which copy of yt-dlp is loaded: the one frozen into the app, one the
+        # user updated to, or whatever the environment provides.
+        "yt_dlp_source": engine_update.active_source(),
         "python": sys.version.split()[0],
         "ffmpeg": ffmpeg_version(),
         "aria2c": "yes" if have_aria2() else "",

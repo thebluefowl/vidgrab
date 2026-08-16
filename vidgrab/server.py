@@ -195,7 +195,10 @@ class Handler(BaseHTTPRequestHandler):
                 info["clipboard"] = clipboard.available()
                 info["watching"] = WATCHER.enabled
                 info["notify"] = NOTIFY
+                from . import engine_update
+
                 info["settings"] = _settings_view()
+                info["engine"] = engine_update.status()
                 return self._json(info)
             if path == "/api/settings":
                 return self._json(_settings_view())
@@ -239,6 +242,15 @@ class Handler(BaseHTTPRequestHandler):
                                    "clipboard": clipboard.available()})
             if path == "/api/settings":
                 return self._json(_apply_settings({**SETTINGS, **body}, persist=True))
+            if path == "/api/update-engine":
+                # Reaches the network and can take a few seconds; the UI says so
+                # while it runs. ThreadingHTTPServer keeps the rest responsive.
+                from . import engine_update
+
+                try:
+                    return self._json(engine_update.update())
+                except OSError as e:
+                    raise ValueError(f"could not reach PyPI ({e})") from e
             if path == "/api/reveal":
                 job = MANAGER.get(body.get("id", ""))
                 if not job:

@@ -1,18 +1,46 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { api } from '../api'
 import { shortenHome } from '../format'
-import type { AppSettings } from '../types'
+import type { AppSettings, EngineStatus } from '../types'
 
 const props = defineProps<{
   open: boolean
   settings: AppSettings
+  engine: EngineStatus | null
   /** Present only inside the app window. */
   chooseFolder: ((current: string) => Promise<string>) | null
 }>()
 const emit = defineEmits<{
   close: []
   save: [patch: Partial<AppSettings>]
+  failed: [message: string]
 }>()
+
+// Sites change every week and the app ships a frozen yt-dlp, so this is the
+// control that keeps it working rather than a nicety.
+const checking = ref(false)
+const engineNote = ref('')
+
+async function checkEngine() {
+  checking.value = true
+  engineNote.value = ''
+  try {
+    const r = await api.updateEngine()
+    engineNote.value = r.message
+  } catch (e) {
+    emit('failed', (e as Error).message)
+  } finally {
+    checking.value = false
+  }
+}
+
+const SOURCE_NOTE: Record<string, string> = {
+  bundled: 'shipped with the app',
+  updated: 'updated',
+  environment: 'from this environment',
+  missing: 'not found',
+}
 
 // Edited locally so a half-typed value is never pushed to the server; each
 // control commits on change.
@@ -119,6 +147,22 @@ onUnmounted(() => document.removeEventListener('keydown', onKey))
         >
           <option v-for="n in 8" :key="n" :value="String(n)">{{ n }}</option>
         </select>
+      </div>
+
+      <div class="setting">
+        <div class="lbl">
+          <b>Download engine</b>
+          <em v-if="engineNote">{{ engineNote }}</em>
+          <em v-else-if="engine">
+            yt-dlp {{ engine.version }} — {{ SOURCE_NOTE[engine.source] ?? engine.source }}.
+            Sites change constantly; updating fixes most failures.
+          </em>
+        </div>
+        <div class="seg">
+          <button class="quiet" :disabled="checking" @click="checkEngine">
+            {{ checking ? 'Checking…' : 'Check for updates' }}
+          </button>
+        </div>
       </div>
 
       <div class="switches sheetswitches">

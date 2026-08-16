@@ -151,6 +151,24 @@ def cmd_ui(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_update_engine(a: argparse.Namespace) -> int:
+    """Refresh yt-dlp itself. The bundled app cannot pip-install, so this
+    unpacks the wheel into a writable directory that wins on sys.path."""
+    from . import engine_update
+
+    st = engine_update.status()
+    print(f"current     yt-dlp {st['version'] or '?'} ({st['source']})")
+    try:
+        result = engine_update.update()
+    except Exception as e:  # noqa: BLE001 - one clean line, whatever went wrong
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    print(result["message"])
+    if result["updated"]:
+        print(f"installed to {engine_update.engine_dir()}")
+    return 0
+
+
 def cmd_app(a: argparse.Namespace) -> int:
     from .desktop import run
     return run(resume=_override(a.no_resume, False), watch=_override(a.watch, True),
@@ -247,8 +265,13 @@ def main(argv: list[str] | None = None) -> int:
     _add_common(w)
     w.set_defaults(func=cmd_watch)
 
+    sub.add_parser(
+        "update-engine",
+        help="update yt-dlp itself (works inside the bundled app, where pip is absent)",
+    ).set_defaults(func=cmd_update_engine)
+
     sub.add_parser("doctor", help="show engine versions and paths").set_defaults(
-        func=lambda a: (print("\n".join(f"{k:<12}{v}" for k, v in core.engine_info().items())), 0)[1]
+        func=lambda a: (print("\n".join(f"{k:<16}{v}" for k, v in core.engine_info().items())), 0)[1]
     )
 
     a = ap.parse_args(argv)

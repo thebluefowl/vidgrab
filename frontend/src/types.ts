@@ -85,8 +85,25 @@ export interface AppSettings {
   clipboard: boolean
 }
 
+/** Which copy of yt-dlp is loaded, and where an updated one would go. */
+export interface EngineStatus {
+  version: string
+  /** bundled = frozen into the app, updated = user-installed, environment = venv. */
+  source: 'bundled' | 'updated' | 'environment' | 'missing'
+  updated_version: string | null
+  dir: string
+}
+
+export interface UpdateResult {
+  updated: boolean
+  version: string
+  previous?: string
+  message: string
+}
+
 export interface Engine {
   yt_dlp: string
+  yt_dlp_source: string
   python: string
   ffmpeg: string
   aria2c: string
@@ -96,6 +113,7 @@ export interface Engine {
   watching: boolean
   notify: boolean
   settings: AppSettings
+  engine: EngineStatus
 }
 
 /** The download form, one field per control. Sent as-is to the API. */

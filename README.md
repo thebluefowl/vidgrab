@@ -227,6 +227,7 @@ Also: `--proxy socks5://…`, and `-j N` for concurrent downloads across URLs.
 | `vidgrab/server.py` | stdlib HTTP server + JSON API (`/api/probe`, `/api/download`, `/api/jobs`, `/api/retry`, …) |
 | `vidgrab/desktop.py` | the pywebview window and its native folder picker |
 | `vidgrab/settings.py` | app-level preferences behind the gear |
+| `vidgrab/engine_update.py` | keeps yt-dlp current inside a frozen bundle |
 | `vidgrab/state.py` | queue persistence and resume-on-launch |
 | `vidgrab/clipboard.py` | clipboard watcher (pbpaste / wl-paste / xclip / xsel) |
 | `vidgrab/notify.py` | desktop notifications |
@@ -254,10 +255,35 @@ Install as a real command instead of the shell wrapper:
 mise run ui:build && pipx install .    # then: vidgrab app
 ```
 
+## Keeping the engine current
+
+Sites change every week, and extractors are what breaks. The `.app` bundles
+yt-dlp, so a bundle built today would slowly stop working with no way to fix it
+short of reinstalling.
+
+**Settings → Download engine → Check for updates**, or:
+
+```bash
+vidgrab update-engine     # works inside the bundle, where there is no pip
+mise run update           # from source, updates .venv instead
+```
+
+There is no pip in a frozen bundle and none is needed: yt-dlp is pure Python, so
+its wheel is unpacked into a writable directory that takes precedence over the
+bundled copy on `sys.path`. The download is checked against the SHA-256 PyPI
+publishes and discarded on any mismatch; a failed unpack leaves the working copy
+untouched. `vidgrab doctor` reports which copy is loaded — `bundled`, `updated`
+or `environment`. An update applies at the next launch, because the running
+process has already imported the old one.
+
+Installed to `~/Library/Application Support/vidgrab/engine` on macOS,
+`~/.local/share/vidgrab/engine` on Linux, `%LOCALAPPDATA%\vidgrab\engine` on
+Windows. Override with `VIDGRAB_ENGINE_DIR`.
+
 ## Notes
 
 - Live streams download until you hit Stop.
-- Sites break constantly; `./vidgrab.sh update` fixes most extractor failures.
+- Sites break constantly; updating the engine fixes most extractor failures.
 - Cancelling mid-download leaves `.part` files in the output dir — **Try again** uses them.
 - A host that accepts a connection and then goes quiet times out after 20s rather than
   hanging the job forever.

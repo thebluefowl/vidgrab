@@ -268,9 +268,11 @@ onMounted(async () => {
   <SettingsSheet
     :open="sheetOpen"
     :settings="app"
+    :engine="engine?.engine ?? null"
     :choose-folder="chooseFolder"
     @close="sheetOpen = false"
     @save="saveSettings"
+    @failed="fail"
   />
 
   <div class="barswrap"><div class="bars" aria-hidden="true" /></div>

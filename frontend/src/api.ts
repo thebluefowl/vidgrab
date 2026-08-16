@@ -1,4 +1,4 @@
-import type { AppSettings, Engine, Job, Probe, Settings } from './types'
+import type { AppSettings, Engine, Job, Probe, Settings, UpdateResult } from './types'
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   let r: Response
@@ -48,6 +48,8 @@ export const api = {
   clear: () => call<{ removed: number }>('/api/clear', {}),
 
   settings: () => call<AppSettings>('/api/settings'),
+  // Reaches PyPI, so it is slower than everything else here.
+  updateEngine: () => call<UpdateResult>('/api/update-engine', {}),
   saveSettings: (patch: Partial<AppSettings>) => call<AppSettings>('/api/settings', patch),
 
   watch: (opts: { enabled?: boolean; notify?: boolean; opts?: Settings }) =>
