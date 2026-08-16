@@ -228,6 +228,7 @@ Also: `--proxy socks5://…`, and `-j N` for concurrent downloads across URLs.
 | `vidgrab/desktop.py` | the pywebview window and its native folder picker |
 | `vidgrab/settings.py` | app-level preferences behind the gear |
 | `vidgrab/engine_update.py` | keeps yt-dlp current inside a frozen bundle |
+| `vidgrab/singleton.py` | one engine per machine, so two copies cannot race |
 | `vidgrab/state.py` | queue persistence and resume-on-launch |
 | `vidgrab/clipboard.py` | clipboard watcher (pbpaste / wl-paste / xclip / xsel) |
 | `vidgrab/notify.py` | desktop notifications |
@@ -282,6 +283,11 @@ Windows. Override with `VIDGRAB_ENGINE_DIR`.
 
 ## Notes
 
+- Only one engine runs at a time. Launching the app again raises the window that
+  is already open instead of starting a second one — two engines would share a
+  queue and, with resume-on-launch, restart the same downloads into the same
+  folder. The lock is held on an open file descriptor, so a crash releases it.
+  `get`, `formats` and `watch` run their own queue and are unaffected.
 - Live streams download until you hit Stop.
 - Sites break constantly; updating the engine fixes most extractor failures.
 - Cancelling mid-download leaves `.part` files in the output dir — **Try again** uses them.

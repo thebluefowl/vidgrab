@@ -13,7 +13,14 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-from . import clipboard, core, notify, settings as prefs, state
+from . import clipboard, core, notify, settings as prefs, singleton, state
+
+# Held for the life of the process; the OS releases it if we die badly.
+LOCK = singleton.InstanceLock(os.path.join(state.STATE_DIR, "instance.lock"))
+
+# Set by desktop.py so a second launch can raise the window that already exists
+# rather than opening a rival one.
+FOCUS_HOOK = None
 
 
 def _web_dir() -> str:
@@ -240,6 +247,13 @@ class Handler(BaseHTTPRequestHandler):
                     WATCHER.start() if body["enabled"] else WATCHER.stop()
                 return self._json({"watching": WATCHER.enabled, "notify": NOTIFY,
                                    "clipboard": clipboard.available()})
+            if path == "/api/focus":
+                # A second launch asks the running instance to come forward
+                # instead of starting a rival engine.
+                if FOCUS_HOOK:
+                    FOCUS_HOOK()
+                    return self._json({"focused": True})
+                return self._json({"focused": False})
             if path == "/api/settings":
                 return self._json(_apply_settings({**SETTINGS, **body}, persist=True))
             if path == "/api/update-engine":
@@ -351,6 +365,13 @@ def start(host: str = "127.0.0.1", port: int = 8719,
     restarts. If something already holds it — usually a second copy of vidgrab —
     we take any free port rather than refuse to start.
     """
+    # Before anything touches the queue: one engine per machine, or two copies
+    # resume the same jobs into the same folder and race over the same .part
+    # files.
+    if not LOCK.acquire():
+        held = LOCK.peek()
+        raise singleton.AlreadyRunning(held.get("url", ""), held.get("pid", 0))
+
     saved = prefs.load()
     if resume is None:
         resume = bool(saved["resume_on_launch"])
@@ -364,7 +385,9 @@ def start(host: str = "127.0.0.1", port: int = 8719,
         httpd = ThreadingHTTPServer((host, 0), Handler)
     requeued = state.restore(MANAGER, resume=resume)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    return httpd, f"http://{host}:{httpd.server_address[1]}/", requeued
+    url = f"http://{host}:{httpd.server_address[1]}/"
+    LOCK.write(url=url, port=httpd.server_address[1])
+    return httpd, url, requeued
 
 
 def stop(httpd) -> None:
@@ -376,6 +399,7 @@ def stop(httpd) -> None:
     except Exception:  # noqa: BLE001 - shutting down must not raise
         pass
     state.save(MANAGER)
+    LOCK.release()
 
 
 def banner(url: str, requeued: int, watch: bool | None = None) -> str:
@@ -396,7 +420,13 @@ def banner(url: str, requeued: int, watch: bool | None = None) -> str:
 
 def serve(host: str = "127.0.0.1", port: int = 8719, open_browser: bool = True,
           resume: bool | None = None, watch: bool | None = None) -> None:
-    httpd, url, requeued = start(host, port, resume=resume, watch=watch)
+    try:
+        httpd, url, requeued = start(host, port, resume=resume, watch=watch)
+    except singleton.AlreadyRunning as e:
+        print(f"vidgrab is already running at {e.url or 'an unknown port'}", flush=True)
+        if open_browser and e.url:
+            webbrowser.open(e.url)
+        return
     # flush: when stdout is a log file it is block-buffered, and a SIGTERM would
     # otherwise discard everything printed at startup.
     print(banner(url, requeued) + "\nctrl-c to stop", flush=True)

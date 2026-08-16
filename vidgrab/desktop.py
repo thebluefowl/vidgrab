@@ -11,7 +11,25 @@ from __future__ import annotations
 import os
 import sys
 
-from . import core, server
+from . import core, server, singleton
+
+
+def _focus(url: str) -> bool:
+    """Ask a running instance to raise its window. False if it did not answer."""
+    if not url:
+        return False
+    import urllib.error
+    import urllib.request
+
+    try:
+        req = urllib.request.Request(
+            url.rstrip("/") + "/api/focus", data=b"{}",
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=3) as r:
+            return r.status == 200
+    except (urllib.error.URLError, OSError):
+        return False
 
 # Matches the UI's dark --bg, so the window does not flash white before the page
 # paints. A light-mode user sees one dark frame; the reverse would be a glare.
@@ -53,13 +71,26 @@ def run(resume: bool | None = None, watch: bool | None = None, debug: bool = Fal
               "Or use the browser UI instead: vidgrab ui", file=sys.stderr)
         return 1
 
-    httpd, url, requeued = server.start(resume=resume, watch=watch)
+    try:
+        httpd, url, requeued = server.start(resume=resume, watch=watch)
+    except singleton.AlreadyRunning as e:
+        # Bring the window that already exists forward rather than starting a
+        # second engine on the same queue.
+        if _focus(e.url):
+            print("vidgrab is already open", flush=True)
+        else:
+            print(f"vidgrab is already running at {e.url or 'an unknown port'}",
+                  file=sys.stderr)
+        return 0
+
     print(server.banner(url, requeued), flush=True)
     if not core.have_ffmpeg():
         print("[!] ffmpeg missing: merging and audio conversion are disabled", file=sys.stderr)
 
     api = Api()
     try:
+        # Let a later launch raise this window instead of opening another.
+        server.FOCUS_HOOK = lambda: (api.window.restore(), api.window.show())
         api.window = webview.create_window(
             "vidgrab",
             url,
