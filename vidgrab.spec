@@ -6,8 +6,23 @@
 #             the import graph finds almost none of them.
 #   webview — the platform backend (Cocoa here) is chosen at runtime too.
 import os
+import sys
 
 from PyInstaller.utils.hooks import collect_all
+
+IS_MAC = sys.platform == "darwin"
+IS_WINDOWS = sys.platform == "win32"
+
+
+def _icon():
+    """The icon for this platform, if one has been generated.
+
+    make-app.sh renders the .icns from packaging/icon.svg with sips and
+    iconutil, both macOS-only. Elsewhere the build simply goes without rather
+    than failing.
+    """
+    candidate = "packaging/vidgrab.ico" if IS_WINDOWS else "packaging/vidgrab.icns"
+    return candidate if os.path.exists(candidate) else None
 
 datas = [("vidgrab/web", "web")]
 binaries = []
@@ -47,8 +62,10 @@ exe = EXE(
     upx=False,
     # A windowed build still writes to stdout when the inner binary is run from
     # a terminal, so `vidgrab.app/Contents/MacOS/vidgrab get URL` keeps working.
-    console=False,
-    icon="packaging/vidgrab.icns" if os.path.exists("packaging/vidgrab.icns") else None,
+    # On Windows a windowed build has no console at all, which would silence the
+    # CLI subcommands entirely, so there it stays a console app.
+    console=IS_WINDOWS,
+    icon=_icon(),
 )
 
 coll = COLLECT(
@@ -60,10 +77,13 @@ coll = COLLECT(
     name="vidgrab",
 )
 
+# Only macOS gets an app bundle. PyInstaller makes BUNDLE a no-op elsewhere, so
+# Windows and Linux stop at COLLECT and end up with a dist/vidgrab/ directory
+# holding the executable.
 app = BUNDLE(
     coll,
     name="vidgrab.app",
-    icon="packaging/vidgrab.icns" if os.path.exists("packaging/vidgrab.icns") else None,
+    icon=_icon(),
     bundle_identifier="dev.thebluefowl.vidgrab",
     version=VERSION,
     info_plist={

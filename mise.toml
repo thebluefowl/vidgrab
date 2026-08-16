@@ -61,6 +61,10 @@ description = "Show engine versions and paths"
 depends = ["install"]
 run = "python -m vidgrab doctor"
 
+[tasks.test]
+description = "Run the Python test suite"
+run = ["uv pip install -q pytest", "python -m pytest tests -q"]
+
 [tasks.bundle]
 description = "Build dist/vidgrab.app — a self-contained desktop app"
 run = ["uv pip install -U pyinstaller", "./make-app.sh"]

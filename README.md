@@ -236,6 +236,38 @@ Also: `--proxy socks5://…`, and `-j N` for concurrent downloads across URLs.
 | `frontend/` | the UI: Vue 3 + TypeScript + Vite |
 | `vidgrab/web/` | **build output** — what the server serves and PyInstaller embeds. Not source; run `mise run ui:build` |
 
+### Tests
+
+```bash
+mise run test        # pytest over the engine, settings, lock and HTTP API
+```
+
+93 tests, no network and no reliance on an installed vidgrab: every persistent
+path is redirected to a tmp dir. That redirection is itself asserted, because an
+earlier version of the fixture looked right and did nothing — `state.save` bound
+its path as a default argument at import time, so the suite was quietly reading
+and writing the real queue.
+
+CI runs the suite on macOS, Linux and Windows. That matrix is the only place the
+platform-specific code — the instance lock, the engine directory, the clipboard
+readers — gets exercised on anything but the developer's own machine.
+
+### Other platforms
+
+The engine, CLI and window are cross-platform; only the bundling is not.
+`make-app.sh` is macOS-only, since it renders the icon with `sips`/`iconutil`
+and produces a `.app`. Elsewhere:
+
+```bash
+mise run ui:build
+pyinstaller vidgrab.spec        # dist/vidgrab/ with the executable inside
+```
+
+PyInstaller treats `BUNDLE` as a no-op off macOS, so the same spec works
+everywhere. Windows builds as a console app so the CLI subcommands can still
+print; macOS is windowed, and its inner binary prints anyway when run from a
+terminal. Windows has no icon yet — there is no `.ico` in `packaging/`.
+
 ### Working on the UI
 
 ```bash

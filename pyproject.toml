@@ -25,6 +25,7 @@ dependencies = [
 [project.optional-dependencies]
 # Only needed to build the .app bundle, not to run from source.
 package = ["pyinstaller>=6.10"]
+dev = ["pytest>=8.0"]
 
 [project.scripts]
 vidgrab = "vidgrab.cli:main"

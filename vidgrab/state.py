@@ -28,8 +28,9 @@ def _options_from_dict(d: dict[str, Any]) -> Options:
     return Options(**{k: v for k, v in d.items() if k in known})
 
 
-def save(manager: Manager, path: str = QUEUE_FILE) -> None:
+def save(manager: Manager, path: str | None = None) -> None:
     """Atomically write the queue. Never raises — losing state beats crashing."""
+    path = path or QUEUE_FILE
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         rows = []
@@ -53,7 +54,8 @@ def save(manager: Manager, path: str = QUEUE_FILE) -> None:
         pass
 
 
-def load(path: str = QUEUE_FILE) -> list[dict[str, Any]]:
+def load(path: str | None = None) -> list[dict[str, Any]]:
+    path = path or QUEUE_FILE
     try:
         with open(path) as fh:
             data = json.load(fh)
@@ -62,7 +64,7 @@ def load(path: str = QUEUE_FILE) -> list[dict[str, Any]]:
         return []
 
 
-def restore(manager: Manager, path: str = QUEUE_FILE, resume: bool = True) -> int:
+def restore(manager: Manager, path: str | None = None, resume: bool = True) -> int:
     """Re-populate `manager` from disk. Returns how many jobs were re-queued.
 
     Finished, errored and cancelled jobs come back as history only. Anything that
