@@ -36,6 +36,36 @@ def _focus(url: str) -> bool:
 BACKGROUND = "#16191b"
 
 
+def _inset_titlebar(window) -> bool:
+    """Let the page run under a transparent title bar, macOS style.
+
+    pywebview's own `frameless` would do the transparency but also hides the
+    close, minimise and zoom buttons, which is not a trade worth making. Doing
+    it directly keeps the traffic lights — and keeps the title bar itself, so
+    AppKit still handles dragging and double-click-to-zoom for free.
+
+    Best effort: if any of this fails the window is simply an ordinary one.
+    """
+    if sys.platform != "darwin":
+        return False
+    try:
+        import AppKit
+        from webview.platforms.cocoa import BrowserView
+
+        host = BrowserView.instances.get(window.uid)
+        native = getattr(host, "window", None)
+        if native is None:
+            return False
+
+        native.setTitlebarAppearsTransparent_(True)
+        native.setTitleVisibility_(AppKit.NSWindowTitleHidden)
+        # Content extends the full height, up behind the title bar.
+        native.setStyleMask_(native.styleMask() | AppKit.NSFullSizeContentViewWindowMask)
+        return True
+    except Exception:  # noqa: BLE001 - a plain window is an acceptable outcome
+        return False
+
+
 class Api:
     """The sliver of native behaviour the page cannot get over HTTP.
 
@@ -93,7 +123,10 @@ def run(resume: bool | None = None, watch: bool | None = None, debug: bool = Fal
         server.FOCUS_HOOK = lambda: (api.window.restore(), api.window.show())
         api.window = webview.create_window(
             "vidgrab",
-            url,
+            # app=1 tells the page it is in a window rather than a browser tab,
+            # before first paint. Waiting for pywebview to inject its own object
+            # would mean laying out twice.
+            url + "?app=1",
             js_api=api,
             width=880,
             height=820,
@@ -101,6 +134,9 @@ def run(resume: bool | None = None, watch: bool | None = None, debug: bool = Fal
             background_color=BACKGROUND,
             text_select=True,
         )
+        # Has to run once the native window exists, which is just before the
+        # page is shown.
+        api.window.events.before_show += lambda w=api.window: _inset_titlebar(w)
         # Blocks until the last window closes. Anything mid-download dies with
         # the process, but the queue was persisted on every change, so the next
         # launch resumes it from the partial files yt-dlp left on disk.

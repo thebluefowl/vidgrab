@@ -15,6 +15,12 @@ import { useJobs } from './composables/useJobs'
 import { shortenHome } from './format'
 import type { AppSettings, Engine, Probe, Settings } from './types'
 
+// The desktop window loads the page with ?app=1: the content runs under a
+// transparent title bar there, and the masthead has to leave room for it.
+if (new URLSearchParams(location.search).get('app') === '1') {
+  document.documentElement.classList.add('app-window')
+}
+
 const { message, fail, clear } = useAlert()
 installGlobalErrorHandlers()
 
@@ -335,6 +341,7 @@ onMounted(async () => {
       Saving now
       <span v-if="live.length" class="state">{{ live.length }} in progress</span>
     </h2>
+    <TransitionGroup name="card" tag="div" class="cards">
     <JobCard
       v-for="job in live"
       :key="job.id"
@@ -344,6 +351,7 @@ onMounted(async () => {
       @open="act(() => api.open(job.id))"
       @reveal="act(() => api.reveal(job.id))"
     />
+    </TransitionGroup>
     <div v-if="!live.length" class="empty">
       Nothing saving right now. Paste a link above to start.
     </div>
@@ -352,6 +360,7 @@ onMounted(async () => {
       Finished
       <button class="linkish" @click="act(() => api.clear())">Clear list</button>
     </h2>
+    <TransitionGroup name="card" tag="div" class="cards">
     <JobCard
       v-for="job in finished"
       :key="job.id"
@@ -361,6 +370,7 @@ onMounted(async () => {
       @open="act(() => api.open(job.id))"
       @reveal="act(() => api.reveal(job.id))"
     />
+    </TransitionGroup>
     <div v-if="!finished.length" class="empty">Finished videos will be listed here.</div>
   </main>
 

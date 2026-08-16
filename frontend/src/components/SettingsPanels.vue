@@ -16,6 +16,7 @@ const s = defineModel<Settings>({ required: true })
        Every field and every toggle is one cell of the same three-column grid, so
        all four blocks share their column edges and nothing sets its own width. -->
   <div class="panel" :class="{ open }">
+   <div class="panelinner">
     <section class="optsec">
       <h3>Downloading</h3>
       <div class="grid3">
@@ -140,5 +141,6 @@ const s = defineModel<Settings>({ required: true })
         videos are refused either way.
       </div>
     </section>
+   </div>
   </div>
 </template>

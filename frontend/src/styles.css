@@ -20,10 +20,24 @@
   --bar-m:#b566b0; --bar-r:#cf5f5c; --bar-b:#5a76c4;
 
   --radius:14px;
-  --display:ui-rounded,"SF Pro Rounded","Avenir Next","Segoe UI Variable Display",
-            system-ui,sans-serif;
-  --body:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+
+  /* One family, differentiated by size, weight and tracking rather than by a
+     second novelty face — which is what the rounded display font was. */
+  --body:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",
+         system-ui,sans-serif;
+  --display:var(--body);
   --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+
+  /* Spacing rhythm. Everything below picks from this rather than inventing a
+     number, so vertical spacing repeats instead of drifting. */
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s7:44px;
+
+  /* Motion. Short and ease-out: an interface should settle, not glide. */
+  --fast:120ms; --med:200ms;
+  --ease:cubic-bezier(.2,.7,.3,1);
+
+  /* Height of the macOS title bar the content now runs beneath. */
+  --titlebar:0px;
 }
 
 /* Light is the same monitor under bench lighting: still neutral, never cream.
@@ -43,6 +57,11 @@
         --accent:#0b7c8c;--ok:#1c7f47;--bad:#c33a33;--warn:#8a6a00;
         --on-accent:#ffffff;}
 
+/* Set when the page is running inside the desktop window rather than a browser
+   tab: the content extends under a transparent title bar, so the masthead has
+   to clear the traffic lights. */
+:root.app-window{--titlebar:28px}
+
 *{box-sizing:border-box}
 .icon{display:block;flex:0 0 auto}
 /* Any button carrying an icon becomes a row so the two centre on each other. */
@@ -53,11 +72,13 @@ a{color:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
 
 /* ---- masthead ---- */
-header{max-width:760px;margin:0 auto;padding:34px 22px 0;display:flex;
-       align-items:center;justify-content:space-between;gap:16px}
-.wordmark{font:600 26px/1 var(--display);letter-spacing:-.015em}
+header{max-width:760px;margin:0 auto;
+       padding:calc(var(--titlebar) + var(--s5)) var(--s5) 0;
+       display:flex;align-items:center;justify-content:space-between;gap:var(--s4)}
+.wordmark{font:650 19px/1 var(--display);letter-spacing:-.021em}
 .wordmark b{color:var(--accent);font-weight:600}
-.lamp{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:13px}
+.lamp{display:flex;align-items:center;gap:var(--s2);color:var(--dim);font-size:12.5px}
+.lamp i{transition:background var(--med) var(--ease),box-shadow var(--med) var(--ease)}
 .lamp i{width:7px;height:7px;border-radius:99px;background:var(--ok);
         box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 18%,transparent)}
 .lamp.busy i{background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
@@ -66,27 +87,31 @@ header{max-width:760px;margin:0 auto;padding:34px 22px 0;display:flex;
 /* The one flourish: a colour-bar hairline, the test pattern every video tool
    has been measured against. Muted to 3px so it reads as a rule, not a rainbow.
    It also does a small job — it is the visible edge of the masthead. */
-.barswrap{max-width:760px;margin:14px auto 0;padding:0 22px}
+.barswrap{max-width:760px;margin:var(--s3) auto 0;padding:0 var(--s5)}
 .bars{height:3px;border-radius:2px;
       background:linear-gradient(90deg,
         var(--bar-w) 0 14.285%, var(--bar-y) 0 28.57%, var(--bar-c) 0 42.855%,
         var(--bar-g) 0 57.14%, var(--bar-m) 0 71.425%, var(--bar-r) 0 85.71%,
         var(--bar-b) 0 100%)}
 
-main{max-width:760px;margin:0 auto;padding:22px}
+main{max-width:760px;margin:0 auto;padding:var(--s5)}
 
 /* ---- the deck: paste a link ---- */
 .deck{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
-      padding:22px}
-.deck h1{margin:0 0 14px;font:500 19px/1.3 var(--display);letter-spacing:-.01em}
+      padding:var(--s5)}
+.deck h1{margin:0 0 var(--s4);font:600 23px/1.25 var(--display);letter-spacing:-.024em}
 textarea{width:100%;min-height:56px;resize:vertical;background:var(--sunk);color:var(--fg);
       border:1px solid var(--line);border-radius:10px;padding:13px 14px;
       font:15px/1.5 var(--mono)}
 textarea::placeholder{color:var(--faint)}
 .controls{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+select,input[type=text],input:not([type]),textarea{
+      transition:border-color var(--fast) var(--ease),background var(--fast) var(--ease)}
 select,input[type=text],input:not([type]){background:var(--sunk);color:var(--fg);
-      border:1px solid var(--line);border-radius:10px;padding:11px 12px;
-      font:15px var(--body);width:100%}
+      border:1px solid var(--line);border-radius:10px;padding:10px 12px;
+      font:14.5px var(--body);width:100%}
+input[type=text]:focus,input:not([type]):focus,select:focus,textarea:focus{
+      border-color:var(--accent);outline:none}
 /* Native select chrome varies wildly per platform and reads as an unstyled
    form. Same shell as the inputs, with one drawn caret. */
 select{appearance:none;-webkit-appearance:none;padding-right:34px;cursor:pointer;
@@ -107,7 +132,8 @@ select:hover{border-color:var(--faint)}
       border:2px solid var(--accent);position:relative}
 .picker>button .dial::after{content:"";position:absolute;left:50%;top:2px;width:2px;
       height:8px;background:var(--accent);transform-origin:50% 9px;
-      transform:translateX(-50%) rotate(var(--tick,0deg))}
+      transform:translateX(-50%) rotate(var(--tick,0deg));
+      transition:transform var(--med) var(--ease)}
 .picker>button .txt{flex:1;min-width:0}
 .picker>button .txt b{display:block;font-weight:600;font-size:14.5px;
       overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -117,8 +143,11 @@ select:hover{border-color:var(--faint)}
 
 .menu{position:absolute;z-index:20;left:0;right:0;top:calc(100% + 6px);
       background:var(--panel);border:1px solid var(--line);border-radius:12px;
-      padding:6px;box-shadow:0 18px 40px -12px rgba(0,0,0,.55);display:none}
-.menu.open{display:block}
+      padding:6px;box-shadow:0 18px 40px -12px rgba(0,0,0,.55);
+      opacity:0;visibility:hidden;transform:translateY(-6px);
+      transition:opacity var(--fast) var(--ease),transform var(--fast) var(--ease),
+                 visibility 0s linear var(--fast)}
+.menu.open{opacity:1;visibility:visible;transform:none;transition-delay:0s}
 .menu .grouplabel{font:500 10.5px/1 var(--display);letter-spacing:.1em;
       text-transform:uppercase;color:var(--faint);padding:9px 10px 6px}
 .menu button{display:flex;width:100%;gap:10px;align-items:baseline;text-align:left;
@@ -136,12 +165,17 @@ select:hover{border-color:var(--faint)}
       border-radius:99px;padding:6px 13px;font:500 13px var(--body);cursor:pointer;
       display:inline-flex;align-items:center;gap:7px}
 .chip:hover{color:var(--fg);border-color:var(--faint);filter:none}
+.chip{transition:background var(--fast) var(--ease),border-color var(--fast) var(--ease),color var(--fast) var(--ease)}
 .chip .icon{color:var(--accent)}
 .chip[aria-expanded="true"]{background:color-mix(in srgb,var(--accent) 13%,transparent);
       border-color:var(--accent);color:var(--fg)}
-button{font:600 15px var(--body);border:0;border-radius:10px;padding:12px 20px;
-       cursor:pointer;background:var(--accent);color:var(--on-accent)}
+button{font:600 14.5px var(--body);border:0;border-radius:10px;padding:11px 18px;
+       cursor:pointer;background:var(--accent);color:var(--on-accent);
+       transition:filter var(--fast) var(--ease),transform var(--fast) var(--ease),
+                  background var(--fast) var(--ease),border-color var(--fast) var(--ease),
+                  color var(--fast) var(--ease),opacity var(--fast) var(--ease)}
 button:hover{filter:brightness(1.06)}
+button:active:not(:disabled){transform:scale(.975)}
 button:disabled{opacity:.45;cursor:default;filter:none}
 button.quiet{background:transparent;border:1px solid var(--line);color:var(--fg);font-weight:500}
 .where{margin-top:12px;color:var(--dim);font-size:13.5px;display:flex;gap:10px;
@@ -152,8 +186,16 @@ button.quiet{background:transparent;border:1px solid var(--line);color:var(--fg)
 .linkish:hover{color:var(--fg)}
 
 /* ---- disclosure panels ---- */
-.panel{margin-top:14px;padding-top:16px;border-top:1px dashed var(--line);display:none}
-.panel.open{display:block}
+.panel{display:grid;grid-template-rows:0fr;opacity:0;
+       margin-top:0;padding-top:0;border-top:1px dashed transparent;
+       transition:grid-template-rows var(--med) var(--ease),
+                  opacity var(--fast) var(--ease),
+                  margin-top var(--med) var(--ease),
+                  padding-top var(--med) var(--ease),
+                  border-color var(--med) var(--ease)}
+.panel > .panelinner{overflow:hidden;min-height:0}
+.panel.open{grid-template-rows:1fr;opacity:1;
+       margin-top:var(--s3);padding-top:var(--s4);border-top-color:var(--line)}
 /* Three equal columns, shared by the text fields and the toggles.
    One grid for the whole panel rather than a flex row per line: separate rows
    size themselves independently, so their columns never line up with each
@@ -210,7 +252,7 @@ h2{font:500 14px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;
    partly-lit segment is honest about progress being approximate. */
 .vu{--pct:0;display:flex;gap:3px;margin-top:12px;height:10px}
 .vu s{flex:1;background:var(--sunk);border-radius:2px;overflow:hidden;position:relative;
-      text-decoration:none}
+      text-decoration:none;transition:background var(--med) var(--ease)}
 .vu s.lit{background:var(--accent)}
 .card.done .vu s.lit{background:var(--ok)}
 .card.error .vu s.lit{background:var(--bad)}
@@ -221,6 +263,16 @@ h2{font:500 14px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;
 @media (prefers-reduced-motion: reduce){
   .vu.unknown s{animation:none;background:color-mix(in srgb,var(--accent) 35%,var(--sunk))}
 }
+/* Queue cards animate in and out so a finished download visibly moves rather
+   than the list jumping. */
+.card{transition:border-color var(--med) var(--ease)}
+.card-enter-active,.card-leave-active{
+      transition:opacity var(--med) var(--ease),transform var(--med) var(--ease)}
+.card-enter-from,.card-leave-to{opacity:0;transform:translateY(-6px)}
+.card-leave-active{position:absolute;width:100%}
+.card-move{transition:transform var(--med) var(--ease)}
+.cards{position:relative}
+
 .meta{margin-top:10px;font:12.5px var(--mono);color:var(--dim);
       font-variant-numeric:tabular-nums}
 .meta.bad{color:var(--bad);font-family:var(--body);font-size:13.5px}
@@ -304,3 +356,13 @@ footer{max-width:760px;margin:0 auto;padding:8px 22px 40px;color:var(--faint);
       border-color:var(--accent)}
 .sheetswitches{margin-top:4px}
 .sheetswitches label{padding:9px 0}
+
+/* Everything above is decoration on top of a working interface, so it all goes
+   when the system asks for reduced motion. */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{
+    transition-duration:1ms !important;
+    animation-duration:1ms !important;
+    animation-iteration-count:1 !important;
+  }
+}
