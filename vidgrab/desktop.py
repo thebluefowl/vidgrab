@@ -36,6 +36,66 @@ def _focus(url: str) -> bool:
 BACKGROUND = "#16191b"
 
 
+APP_NAME = "vidgrab"
+
+
+def _name_the_app() -> None:
+    """Make macOS call this vidgrab rather than Python.
+
+    A frozen .app gets its name from CFBundleName in Info.plist. Run from
+    source there is no bundle, so the menu bar shows "Python" and the items read
+    "About", "Hide" and "Quit" with nothing after them. Writing the name into
+    the main bundle's info dictionary fixes both, but only if it happens before
+    AppKit builds the application menu.
+    """
+    if sys.platform != "darwin":
+        return
+    try:
+        from Foundation import NSBundle
+
+        bundle = NSBundle.mainBundle()
+        info = bundle.localizedInfoDictionary() or bundle.infoDictionary()
+        if info is not None:
+            info.setdefault("CFBundleName", APP_NAME)
+            info.setdefault("CFBundleDisplayName", APP_NAME)
+    except Exception:  # noqa: BLE001 - cosmetic; never worth failing a launch
+        pass
+
+    # The bold name in the menu bar comes from the process when there is no
+    # bundle to read it from, which is the case running from source.
+    try:
+        import AppKit
+
+        AppKit.NSProcessInfo.processInfo().setProcessName_(APP_NAME)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _name_the_menu() -> None:
+    """Put the app's name into the menu items AppKit leaves generic."""
+    if sys.platform != "darwin":
+        return
+    try:
+        import AppKit
+
+        menu = AppKit.NSApp.mainMenu()
+        if not menu or not menu.numberOfItems():
+            return
+        menu.itemAtIndex_(0).setTitle_(APP_NAME)
+        app_menu = menu.itemAtIndex_(0).submenu()
+        if not app_menu:
+            return
+        app_menu.setTitle_(APP_NAME)
+        # These read "About" / "Hide" / "Quit" with no subject otherwise.
+        for i in range(app_menu.numberOfItems()):
+            item = app_menu.itemAtIndex_(i)
+            title = item.title()
+            if title in ("About", "Hide", "Quit"):
+                item.setTitle_(f"{title} {APP_NAME}")
+    except Exception:  # noqa: BLE001 - cosmetic
+        pass
+
+
 def _inset_titlebar(window) -> bool:
     """Let the page run under a transparent title bar, macOS style.
 
@@ -94,6 +154,10 @@ class Api:
 
 
 def run(resume: bool | None = None, watch: bool | None = None, debug: bool = False) -> int:
+    # Before webview is imported and AppKit builds the application menu, or the
+    # menu bar keeps whatever name it read at startup.
+    _name_the_app()
+
     try:
         import webview
     except ImportError:
@@ -136,7 +200,11 @@ def run(resume: bool | None = None, watch: bool | None = None, debug: bool = Fal
         )
         # Has to run once the native window exists, which is just before the
         # page is shown.
-        api.window.events.before_show += lambda w=api.window: _inset_titlebar(w)
+        def _dress_window(w=api.window):
+            _inset_titlebar(w)
+            _name_the_menu()
+
+        api.window.events.before_show += _dress_window
         # Blocks until the last window closes. Anything mid-download dies with
         # the process, but the queue was persisted on every change, so the next
         # launch resumes it from the partial files yt-dlp left on disk.
