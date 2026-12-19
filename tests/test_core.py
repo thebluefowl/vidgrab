@@ -323,3 +323,20 @@ def test_largest_recent_counts_written_bytes_not_sparse_size(tmp_path):
         fh.seek(500 << 20)
         fh.write(b"b")
     assert _largest_recent(str(tmp_path)) < 1 << 20
+
+
+def test_stop_kills_the_external_downloader_at_once():
+    # aria2c reports no progress, so only killing it makes Stop immediate.
+    import sys as _sys
+    from vidgrab import core
+    m = core.Manager.__new__(core.Manager)
+    job = core.Job(id="j", url="u", opts=core.Options())
+    job.status = "downloading"
+    m.jobs, m._changed = {"j": job}, lambda: None
+    core._WORKER.job = job
+    try:
+        p = core._TrackedPopen([_sys.executable, "-c", "import time; time.sleep(30)"])
+    finally:
+        core._WORKER.job = None
+    assert m.cancel("j")
+    assert p.wait(timeout=5) != 0

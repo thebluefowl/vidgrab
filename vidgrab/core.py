@@ -95,7 +95,28 @@ ARIA2_ARGS = [
     "--summary-interval=0", "--min-split-size=1M", "--max-tries=10",
     "--retry-wait=2", "--timeout=20", "--http-accept-gzip=true",
     "--continue=true",  # resume from aria2's .aria2 control file
+    f"--stop-with-process={os.getpid()}",  # never outlive the engine, or two copies race on one file
 ]
+
+
+# Which job the current worker thread is downloading, so its child processes can be stopped.
+_WORKER = threading.local()
+
+
+class _TrackedPopen(yt_dlp.utils.Popen):
+    """yt-dlp's Popen, remembered on the job so Stop can kill aria2c at once."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        job = getattr(_WORKER, "job", None)
+        if job is not None:
+            job._procs.append(self)
+            if job._cancel.is_set():
+                self.kill()
+
+
+import yt_dlp.downloader.external as _external  # noqa: E402
+_external.Popen = _TrackedPopen
 
 
 def external_active(o: "Options") -> bool:
@@ -503,6 +524,7 @@ class Job:
     _external_failed: bool = False
     _hooked: bool = False
     _cancel: threading.Event = field(default_factory=threading.Event, repr=False)
+    _procs: list = field(default_factory=list, repr=False)
 
     def as_dict(self) -> dict:
         return {
@@ -608,6 +630,9 @@ class Manager:
         if not job or job.status in ("done", "error", "cancelled"):
             return False
         job._cancel.set()
+        for p in job._procs:
+            if p.poll() is None:
+                p.kill()  # aria2c sends no progress, so the hook alone would wait for it to finish
         if job.status == "queued":
             job.status = "cancelled"
             job.finished = time.time()
@@ -685,7 +710,7 @@ class Manager:
                 job.status, job.error = "error", f"DRM: {e}"
             except DownloadError as e:
                 msg = str(e)
-                job.status = "cancelled" if "cancel" in msg.lower() else "error"
+                job.status = "cancelled" if job._cancel.is_set() or "cancel" in msg.lower() else "error"
                 job.error = "" if job.status == "cancelled" else _clean(msg)
             except Exception as e:  # noqa: BLE001 - surface anything to the UI
                 job.status, job.error = "error", _clean(f"{type(e).__name__}: {e}")
@@ -699,7 +724,11 @@ class Manager:
                         pass
 
     def _download(self, job: Job, info: dict) -> None:
-        _download_info(info, job.opts, [lambda d: self._hook(job, d)])
+        _WORKER.job = job
+        try:
+            _download_info(info, job.opts, [lambda d: self._hook(job, d)])
+        finally:
+            _WORKER.job = None
 
     def _poll_disk(self, job: Job) -> None:
         """Synthesize progress from file growth while an external downloader runs."""
