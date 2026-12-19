@@ -7,7 +7,8 @@ import subprocess
 import sys
 
 
-def send(title: str, message: str) -> bool:
+def send(title: str, message: str, sound: str = "") -> bool:
+    """`sound` is a macOS system sound name (Glass, Basso, …); empty means silent."""
     try:
         if sys.platform == "darwin":
             # osascript needs the quotes escaped, not the shell.
@@ -15,7 +16,8 @@ def send(title: str, message: str) -> bool:
             head = title.replace('"', '\\"')[:80]
             subprocess.Popen(
                 ["osascript", "-e",
-                 f'display notification "{body}" with title "vidgrab" subtitle "{head}"'],
+                 f'display notification "{body}" with title "vidgrab" subtitle "{head}"'
+                 + (f' sound name "{sound}"' if sound else "")],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
             return True

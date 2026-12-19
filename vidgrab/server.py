@@ -50,9 +50,9 @@ def _on_finish(job: core.Job) -> None:
     if not NOTIFY:
         return
     if job.status == "done":
-        notify.send("Download finished", job.title)
+        notify.send("Download finished", job.title, sound="Glass")
     elif job.status == "error":
-        notify.send("Download failed", f"{job.title}: {job.error}")
+        notify.send("Download failed", f"{job.title}: {job.error}", sound="Basso")
 
 
 MANAGER = core.Manager(workers=3, on_change=state.save, on_finish=_on_finish)
