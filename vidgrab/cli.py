@@ -151,6 +151,13 @@ def cmd_ui(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_serve(a: argparse.Namespace) -> int:
+    """The engine alone: native front ends talk to it over HTTP."""
+    from .server import serve
+    serve(a.host, a.port, False, resume=_override(a.no_resume, False), watch=_override(a.watch, True))
+    return 0
+
+
 def cmd_update_engine(a: argparse.Namespace) -> int:
     """Refresh yt-dlp itself. The bundled app cannot pip-install, so this
     unpacks the wheel into a writable directory that wins on sys.path."""
@@ -259,6 +266,14 @@ def main(argv: list[str] | None = None) -> int:
                    help="do not re-queue unfinished jobs from the saved queue")
     u.add_argument("--watch", action="store_true", help="watch the clipboard on startup")
     u.set_defaults(func=cmd_ui)
+
+    sv = sub.add_parser("serve", help="run the engine headless (no window, no browser)")
+    sv.add_argument("--host", default="127.0.0.1")
+    sv.add_argument("-p", "--port", type=int, default=8719)
+    sv.add_argument("--no-resume", action="store_true",
+                    help="do not re-queue unfinished jobs from the saved queue")
+    sv.add_argument("--watch", action="store_true", help="watch the clipboard on startup")
+    sv.set_defaults(func=cmd_serve)
 
     w = sub.add_parser("watch", help="queue every video URL you copy")
     w.add_argument("-j", "--jobs", type=int, default=3, help="concurrent downloads")
