@@ -382,6 +382,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(info)
             if path == "/api/settings":
                 return self._json(_settings_view())
+            if path == "/api/leftovers":
+                found = core.leftovers(prefs.out_dir(SETTINGS))
+                return self._json({"count": len(found), "bytes": sum(b for _, b in found)})
         except Exception as e:  # noqa: BLE001 - a JSON error beats a dead socket
             return self._json({"error": core._clean(str(e)) or type(e).__name__}, 500)
         self._json({"error": "not found"}, 404)
@@ -446,6 +449,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"error": "no such job"}, 404)
                 _sweep_cookies()
                 return self._json({"ok": True})
+            if path == "/api/cleanup":
+                found = core.leftovers(prefs.out_dir(SETTINGS))
+                n = core.trash([p for p, _ in found])
+                return self._json({"trashed": n, "bytes": sum(b for _, b in found)})
             if path == "/api/clear":
                 n = MANAGER.clear_finished()
                 _sweep_cookies()

@@ -12,6 +12,7 @@ import glob
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -800,6 +801,40 @@ def _largest_recent(path: str, since: float = 0.0) -> int:
     except OSError:
         return 0
     return biggest
+
+
+_LEFTOVER = re.compile(r"(\.part(-Frag\d+(\.part)?)?|\.aria2|\.ytdl|\.temp|\.f\d+(-\w+)?\.\w+)$")
+
+
+def leftovers(path: str, quiet_for: float = 600.0) -> list[tuple[str, int]]:
+    """Unfinished pieces in `path`: .part files, stream fragments, aria2 control files,
+    unmerged video/audio streams. Anything written in the last `quiet_for` seconds is
+    skipped, since a running download touches its files every few seconds."""
+    out = []
+    cutoff = time.time() - quiet_for
+    try:
+        with os.scandir(path) as it:
+            for e in it:
+                try:
+                    st = e.stat()
+                except OSError:
+                    continue
+                if e.is_file() and _LEFTOVER.search(e.name) and st.st_mtime < cutoff:
+                    out.append((e.path, min(st.st_size, st.st_blocks * 512)))
+    except OSError:
+        return []
+    return out
+
+
+def trash(paths: list[str]) -> int:
+    """Move files to the Trash (recoverable from Finder). Returns how many moved."""
+    from Foundation import NSFileManager, NSURL  # macOS only; vidgrab is Mac-only
+
+    fm, n = NSFileManager.defaultManager(), 0
+    for p in paths:
+        ok, _, _ = fm.trashItemAtURL_resultingItemURL_error_(NSURL.fileURLWithPath_(p), None, None)
+        n += bool(ok)
+    return n
 
 
 def _expected_size(info: dict, o: Options) -> int:

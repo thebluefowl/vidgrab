@@ -352,3 +352,17 @@ def test_two_streams_named_master_get_different_files():
     c = dict(a, id="master")
     core._name_direct(c, "", "https://cdn.x/videos/1/master.m3u8?hash=other-token")
     assert c["id"] == a["id"], "same video, new token: same file, so a resume still works"
+
+
+def test_leftovers_finds_pieces_but_not_videos_or_live_files(tmp_path):
+    import os as _os, time as _time
+    from vidgrab.core import leftovers
+    names = ["a.mp4.part", "a.mp4.part-Frag16.part", "a.mp4.part.aria2", "b.f401.mp4", "b.f251-1.webm",
+             "x.ytdl", "keep.mp4", "keep [abc].mkv", "live.mp4.part"]
+    for n in names:
+        (tmp_path / n).write_bytes(b"x")
+    old = _time.time() - 3600
+    for n in names[:-1]:
+        _os.utime(tmp_path / n, (old, old))
+    got = sorted(_os.path.basename(p) for p, _ in leftovers(str(tmp_path)))
+    assert got == sorted(names[:6])
