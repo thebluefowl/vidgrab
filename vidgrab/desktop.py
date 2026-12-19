@@ -71,6 +71,21 @@ def _name_the_app() -> None:
         pass
 
 
+def _set_dock_icon() -> None:
+    """Running from source, the Dock shows Python's rocket; a frozen .app has its own icns."""
+    if sys.platform != "darwin" or getattr(sys, "frozen", False):
+        return
+    png = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "packaging", "icon.png")
+    try:
+        import AppKit
+
+        image = AppKit.NSImage.alloc().initWithContentsOfFile_(png)
+        if image is not None:
+            AppKit.NSApplication.sharedApplication().setApplicationIconImage_(image)
+    except Exception:  # noqa: BLE001 - cosmetic; never worth failing a launch
+        pass
+
+
 def _name_the_menu() -> None:
     """Put the app's name into the menu items AppKit leaves generic."""
     if sys.platform != "darwin":
@@ -185,6 +200,7 @@ def run(resume: bool | None = None, watch: bool | None = None, debug: bool = Fal
     # Before webview is imported and AppKit builds the application menu, or the
     # menu bar keeps whatever name it read at startup.
     _name_the_app()
+    _set_dock_icon()
 
     try:
         import webview
