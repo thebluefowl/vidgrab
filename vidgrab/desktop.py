@@ -33,7 +33,7 @@ def _focus(url: str) -> bool:
 
 # Matches the UI's dark --bg, so the window does not flash white before the page
 # paints. A light-mode user sees one dark frame; the reverse would be a glare.
-BACKGROUND = "#16191b"
+BACKGROUND = "#0b0b0b"
 
 
 APP_NAME = "vidgrab"
@@ -96,13 +96,26 @@ def _name_the_menu() -> None:
         pass
 
 
-def _inset_titlebar(window) -> bool:
-    """Let the page run under a transparent title bar, macOS style.
+# The page's --bg for each mode; the title bar is painted to match.
+_GROUND = {"dark": (11, 11, 11), "light": (243, 243, 241)}
 
-    pywebview's own `frameless` would do the transparency but also hides the
-    close, minimise and zoom buttons, which is not a trade worth making. Doing
-    it directly keeps the traffic lights — and keeps the title bar itself, so
-    AppKit still handles dragging and double-click-to-zoom for free.
+
+def _paint(native, mode: str) -> None:
+    import AppKit
+
+    name = AppKit.NSAppearanceNameAqua if mode == "light" else AppKit.NSAppearanceNameDarkAqua
+    native.setAppearance_(AppKit.NSAppearance.appearanceNamed_(name))
+    r, g, b = _GROUND.get(mode, _GROUND["dark"])
+    native.setBackgroundColor_(AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(r / 255, g / 255, b / 255, 1))
+
+
+def _inset_titlebar(window) -> bool:
+    """Blend the title bar into the page: same near-black, no title text.
+
+    The page sits below the title bar, not under it. Running content under a
+    transparent bar fought AppKit on recent macOS (a blurred band over the top
+    controls, traffic lights that would not stay put), and an ordinary bar keeps
+    dragging and double-click-to-zoom native.
 
     Best effort: if any of this fails the window is simply an ordinary one.
     """
@@ -115,14 +128,15 @@ def _inset_titlebar(window) -> bool:
         host = BrowserView.instances.get(window.uid)
         native = getattr(host, "window", None)
         if native is None:
+            print("vidgrab: plain title bar (no native window yet)", file=sys.stderr)
             return False
 
         native.setTitlebarAppearsTransparent_(True)
         native.setTitleVisibility_(AppKit.NSWindowTitleHidden)
-        # Content extends the full height, up behind the title bar.
-        native.setStyleMask_(native.styleMask() | AppKit.NSFullSizeContentViewWindowMask)
+        _paint(native, "dark")  # the page reports the real mode once it loads
         return True
-    except Exception:  # noqa: BLE001 - a plain window is an acceptable outcome
+    except Exception as e:  # noqa: BLE001 - a plain window is an acceptable outcome
+        print(f"vidgrab: plain title bar ({e!r})", file=sys.stderr)
         return False
 
 
@@ -135,6 +149,20 @@ class Api:
 
     def __init__(self) -> None:
         self.window = None
+
+    def set_theme(self, mode: str) -> None:
+        """Match the native title bar to the page's light or dark mode."""
+        if sys.platform != "darwin" or self.window is None or mode not in _GROUND:
+            return
+        try:
+            from PyObjCTools import AppHelper
+            from webview.platforms.cocoa import BrowserView
+
+            native = getattr(BrowserView.instances.get(self.window.uid), "window", None)
+            if native is not None:
+                AppHelper.callAfter(_paint, native, mode)
+        except Exception as e:  # noqa: BLE001 - cosmetic
+            print(f"vidgrab: title bar colour ({e!r})", file=sys.stderr)
 
     def choose_folder(self, current: str = "") -> str:
         """Native folder picker. Returns "" when the user cancels."""
@@ -192,22 +220,32 @@ def run(resume: bool | None = None, watch: bool | None = None, debug: bool = Fal
             # would mean laying out twice.
             url + "?app=1",
             js_api=api,
-            width=880,
-            height=820,
-            min_size=(560, 520),
+            width=1040,
+            height=720,
+            min_size=(640, 520),
             background_color=BACKGROUND,
             text_select=True,
         )
         # Has to run once the native window exists, which is just before the
         # page is shown.
         def _dress_window(w=api.window):
-            _inset_titlebar(w)
-            _name_the_menu()
+            # pywebview fires this on a worker thread, and AppKit ignores (or
+            # half-applies) window changes made off the main thread.
+            def dress():
+                _inset_titlebar(w)
+                _name_the_menu()
+            if sys.platform == "darwin":
+                from PyObjCTools import AppHelper
+                AppHelper.callAfter(dress)
+            else:
+                dress()
 
         api.window.events.before_show += _dress_window
         # Blocks until the last window closes. Anything mid-download dies with
         # the process, but the queue was persisted on every change, so the next
         # launch resumes it from the partial files yt-dlp left on disk.
+        # Only a press on the top bar itself drags, not on its buttons or field.
+        webview.settings["DRAG_REGION_DIRECT_TARGET_ONLY"] = True
         webview.start(debug=debug)
     except Exception as e:  # noqa: BLE001 - no display, no webkit, etc.
         print(f"could not open a window ({e}) — falling back to the browser UI",

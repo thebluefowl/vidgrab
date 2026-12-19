@@ -42,10 +42,10 @@ def _add_common(p: argparse.ArgumentParser) -> None:
                    help="stop a live capture after this long, e.g. 300 or 5:00")
     p.add_argument("--live-from-start", action="store_true",
                    help="capture a live stream from its beginning")
-    p.add_argument("-n", "--connections", type=int, default=8, help="parallel fragment downloads")
-    p.add_argument("--downloader", default="native", choices=("native", "aria2c", "auto"),
-                   help="native reports live progress; aria2c is faster on some hosts "
-                        "but reports none (progress is polled off disk instead)")
+    p.add_argument("-n", "--connections", type=int, default=16, help="parallel fragment downloads")
+    p.add_argument("--downloader", default="auto", choices=("native", "aria2c", "auto"),
+                   help="auto uses aria2c for plain files when installed and native for "
+                        "HLS/DASH; aria2c reports no progress (it is polled off disk instead)")
     p.add_argument("--chunk-size", default="10M", help="ranged-request size, 0 to disable")
     p.add_argument("--buffer-size", default="1M", help="socket read size")
     p.add_argument("--throttle-floor", default="100K",

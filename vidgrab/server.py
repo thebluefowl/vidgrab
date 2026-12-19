@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import dataclasses
+import functools
 import json
 import mimetypes
+import hmac
 import os
+import secrets
 import subprocess
 import sys
 import threading
 import time
+import uuid
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
@@ -113,6 +118,7 @@ def _settings_view() -> dict:
         **SETTINGS,
         "resolved_out_dir": prefs.out_dir(SETTINGS),
         "clipboard": clipboard.available(),
+        "browsers": installed_browsers(),
     }
 
 
@@ -145,6 +151,130 @@ def _apply_settings(values: dict, persist: bool = False) -> dict:
         WATCHER.stop()
 
     return _settings_view()
+
+
+def _cookie_dir() -> str:
+    return os.path.join(state.STATE_DIR, "cookies")
+
+
+def _netscape(cookies: list) -> str:
+    """Render browser cookies as a Netscape cookies.txt that yt-dlp can load."""
+    if len(cookies) > 5000:
+        raise ValueError("too many cookies")
+    clean = lambda v: str(v).replace("\t", " ").replace("\r", "").replace("\n", "")  # noqa: E731
+    lines = ["# Netscape HTTP Cookie File"]
+    for c in cookies:
+        if not isinstance(c, dict) or not c.get("domain") or not c.get("name"):
+            raise ValueError("each cookie needs a domain and a name")
+        domain = clean(c["domain"])
+        exp = c.get("expires") or c.get("expirationDate")
+        # Session cookies get a day: an expiry of 0 reads as already expired.
+        exp = int(exp) if exp else int(time.time()) + 86400
+        lines.append("\t".join([
+            ("#HttpOnly_" if c.get("httpOnly") else "") + domain,
+            "FALSE" if c.get("hostOnly") else "TRUE",
+            clean(c.get("path") or "/"),
+            "TRUE" if c.get("secure") else "FALSE",
+            str(exp), clean(c["name"]), clean(c.get("value", "")),
+        ]))
+    return "\n".join(lines) + "\n"
+
+
+def _write_cookies(cookies: list) -> str:
+    text = _netscape(cookies)
+    d = _cookie_dir()
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    path = os.path.join(d, uuid.uuid4().hex + ".txt")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        fh.write(text)
+    return path
+
+
+def _sweep_cookies() -> None:
+    """Delete cookie files no job in the list refers to (removed, cleared, orphaned)."""
+    d = _cookie_dir()
+    if not os.path.isdir(d):
+        return
+    used = {os.path.abspath(j.opts.cookie_file) for j in list(MANAGER.jobs.values()) if j.opts.cookie_file}
+    for name in os.listdir(d):
+        full = os.path.abspath(os.path.join(d, name))
+        if full not in used:
+            try:
+                os.unlink(full)
+            except OSError:
+                pass
+
+
+# One-time secrets, in memory only: code -> expiry, ticket -> (job id, expiry).
+PAIR_TTL, TICKET_TTL = 120, 600
+PAIRS: dict[str, float] = {}
+EXT_SEEN = {"at": 0.0}  # last time the extension proved it holds the token
+TICKETS: dict[str, tuple[str, float]] = {}
+_SECRETS_LOCK = threading.Lock()
+
+PAIR_PAGE = (b"<!doctype html><meta charset=utf-8><title>vidgrab</title>"
+             b"<body style='font:16px system-ui;padding:3em'><p id=s>Connecting vidgrab\xe2\x80\xa6 "
+             b"you can close this tab once it says Connected.</p>")
+
+
+def _new_secret(table: dict, value, ttl: int) -> str:
+    key = secrets.token_urlsafe(16)
+    now = time.time()
+    with _SECRETS_LOCK:
+        for k in [k for k, v in table.items() if (v if isinstance(v, float) else v[1]) < now]:
+            del table[k]
+        table[key] = value
+    return key
+
+
+def _take(table: dict, presented: str):
+    """Pop the entry matching `presented` (constant-time compare) if unexpired, else None."""
+    now = time.time()
+    with _SECRETS_LOCK:
+        hit = None
+        for k in list(table):
+            if hmac.compare_digest(k.encode(), presented.encode()):
+                hit = k
+        if hit is None:
+            return None
+        v = table.pop(hit)
+    return v if (v if isinstance(v, float) else v[1]) >= now else None
+
+
+def _enqueue(body: dict) -> dict:
+    url = str(body.get("url") or "").strip()
+    if not url.startswith(("http://", "https://")):
+        raise ValueError("url must be http(s)")
+    cookies = body.get("cookies") or []
+    if not isinstance(cookies, list):
+        raise ValueError("cookies must be a list")
+    o = _options_from(dict(WATCH_OPTS))
+    o.referer = str(body.get("referer") or body.get("page_url") or "")
+    o.user_agent = str(body.get("user_agent") or "")
+    path = ""
+    if cookies:
+        path = _write_cookies(cookies)
+        o.cookie_file, o.cookies_from_browser = path, ""
+    try:
+        job = MANAGER.submit(url, o)
+    except Exception:
+        if path:
+            os.unlink(path)
+        raise
+    if body.get("title"):
+        job.title = str(body["title"])[:300]
+    # A valid capture ticket means this job is the retry of a failed one.
+    hit = _take(TICKETS, str(body.get("capture") or ""))
+    old = MANAGER.get(hit[0]) if hit else None
+    if old and old.status in ("error", "cancelled"):
+        job.tries = old.tries + 1
+        job.replaces = old.id
+        if not job.title:
+            job.title = old.title
+        MANAGER.remove(old.id)
+        _sweep_cookies()
+    return {"id": job.id}
 
 
 def _check_writable(path: str) -> None:
@@ -189,10 +319,53 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             return {}
 
+    def _own_origins(self) -> set[str]:
+        port = self.server.server_address[1]
+        return {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
+
+    def _deny(self, why: str) -> bool:
+        self._json({"error": why}, 403)
+        return False
+
+    def _guard(self, path: str, post: bool) -> bool:
+        """False (after replying 403) unless the caller is one we trust.
+
+        Host blocks DNS rebinding; Origin blocks other websites driving the API.
+        No Origin means curl, the CLI or pywebview, as before.
+        """
+        if self.headers.get("Host", "") not in {o[7:] for o in self._own_origins()}:
+            return self._deny("bad Host header")
+        origin = self.headers.get("Origin")
+        if origin is None or origin in self._own_origins():
+            return True
+        # Extensions may only enqueue (with the pairing token) or claim a pairing
+        # code (which is itself the proof). The token endpoint never answers a foreign Origin.
+        if post and origin.startswith("chrome-extension://") and (
+                path == "/api/pair-claim" or (path == "/api/enqueue" and self._token_ok())):
+            return True
+        return self._deny("foreign origin not allowed")
+
+    def _token_ok(self) -> bool:
+        got = self.headers.get("X-Vidgrab-Token", "")
+        ok = bool(got) and hmac.compare_digest(got.encode(), state.extension_token().encode())
+        if ok:
+            EXT_SEEN["at"] = time.time()
+        return ok
+
     # -- routes
     def do_GET(self) -> None:
         path = urlparse(self.path).path
+        if not self._guard(path, post=False):
+            return
         try:
+            if path == "/api/extension-token":
+                if self.headers.get("Origin") is not None and self.headers["Origin"] not in self._own_origins():
+                    return self._deny("foreign origin not allowed")
+                ext = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "extension")
+                return self._json({"token": state.extension_token(), "seen": EXT_SEEN["at"],
+                                   "extension_dir": ext if os.path.isdir(ext) else ""})
+            if path == "/pair":
+                return self._send(200, PAIR_PAGE, "text/html; charset=utf-8")
             if not path.startswith("/api/"):
                 return self._static(path)
             if path == "/api/jobs":
@@ -215,8 +388,28 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
+        if not self._guard(path, post=True):
+            return
         body = self._body()
         try:
+            if path == "/api/enqueue":
+                if not self._token_ok():
+                    return self._deny("missing or wrong X-Vidgrab-Token")
+                return self._json(_enqueue(body))
+            if path == "/api/pair-start":
+                code = _new_secret(PAIRS, time.time() + PAIR_TTL, PAIR_TTL)
+                port = self.server.server_address[1]
+                url = f"http://127.0.0.1:{port}/pair?code={code}"
+                return self._json({"code": code, "url": url, "browser": _open_page(url, str(body.get("browser", "")))})
+            if path == "/api/pair-claim":
+                if not str(self.headers.get("Origin", "")).startswith("chrome-extension://"):
+                    return self._deny("only the extension can claim a code")
+                if _take(PAIRS, str(body.get("code") or "")) is None:
+                    print("extension pairing refused: bad or expired code", flush=True)
+                    return self._deny("bad or expired code")
+                EXT_SEEN["at"] = time.time()
+                print("extension paired", flush=True)
+                return self._json({"token": state.extension_token()})
             if path == "/api/probe":
                 url = (body.get("url") or "").strip()
                 if not url:
@@ -232,8 +425,31 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ids": ids})
             if path == "/api/cancel":
                 return self._json({"ok": MANAGER.cancel(body.get("id", ""))})
+            if path == "/api/open-page":
+                # Hand a failed video's page to the user's own browser, so they can
+                # get past a bot check or sign in there; vidgrab then uses its cookies.
+                job = MANAGER.get(body.get("id", ""))
+                if not job:
+                    return self._json({"error": "no such job"}, 404)
+                if not job.url.startswith(("http://", "https://")):
+                    return self._json({"error": "that is not a web page"}, 400)
+                ticket = _new_secret(TICKETS, (job.id, time.time() + TICKET_TTL), TICKET_TTL)
+                base, _, frag = job.url.partition("#")
+                # The extension strips this fragment before the site sees it.
+                used = _open_page(f"{base}#{frag + '&' if frag else ''}vidgrab-capture={ticket}", str(body.get("browser", "")))
+                return self._json({"ok": True, "browser": used, "ticket": ticket})
+            if path == "/api/remove":
+                try:
+                    if not MANAGER.remove(body.get("id", "")):
+                        return self._json({"error": "that one is still going"}, 409)
+                except KeyError:
+                    return self._json({"error": "no such job"}, 404)
+                _sweep_cookies()
+                return self._json({"ok": True})
             if path == "/api/clear":
-                return self._json({"removed": MANAGER.clear_finished()})
+                n = MANAGER.clear_finished()
+                _sweep_cookies()
+                return self._json({"removed": n})
             if path == "/api/watch":
                 global NOTIFY
                 if "notify" in body:
@@ -289,7 +505,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"error": "no such job"}, 404)
                 if job.status in ("queued", "probing", "downloading", "processing"):
                     return self._json({"error": "that one is still going"}, 409)
-                return self._json({"id": MANAGER.submit(job.url, job.opts).id})
+                # Sign-in and proxy may have been set since it failed; that is
+                # usually the point of retrying, so take the current values.
+                fixes = {k: str(body[k]) for k in ("cookies_from_browser", "proxy") if k in body}
+                new = MANAGER.submit(job.url, dataclasses.replace(job.opts, **fixes))
+                new.tries = job.tries + 1
+                MANAGER.remove(job.id)  # the retry replaces it, not sits beside it
+                _sweep_cookies()  # keeps the file: the new job still uses it
+                return self._json({"id": new.id})
         except core.DrmProtected as e:
             return self._json({"error": f"DRM-protected: {e}", "drm": True}, 422)
         except ValueError as e:
@@ -339,6 +562,45 @@ def _launch(argv: list[str], fallback: str) -> None:
         raise ValueError(f"could not open that ({e.strerror or e})") from e
 
 
+# cookies_from_browser names -> macOS app names.
+BROWSER_APPS = {"chrome": "Google Chrome", "brave": "Brave Browser", "edge": "Microsoft Edge",
+                "firefox": "Firefox", "safari": "Safari", "chromium": "Chromium", "opera": "Opera",
+                "vivaldi": "Vivaldi"}
+
+
+def _installed(app: str) -> bool:
+    """Whether macOS can find an app by name (`open -Ra` checks without launching)."""
+    try:
+        return subprocess.run(["open", "-Ra", app], capture_output=True, timeout=5).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+@functools.cache
+def installed_browsers() -> list[str]:
+    """cookies_from_browser names of the browsers on this Mac, best first."""
+    if sys.platform != "darwin":
+        return []
+    return [b for b, app in BROWSER_APPS.items() if _installed(app)]
+
+
+def _open_page(url: str, browser: str) -> str:
+    """Open a web page in the named browser, or the first one installed.
+
+    Returns the browser used ("" for the system default), so the UI can take
+    that browser's cookies. Opening a browser that isn't there used to fail
+    silently.
+    """
+    if sys.platform == "darwin":
+        for b in [browser.lower()] + [b for b in BROWSER_APPS if b != browser.lower()]:
+            app = BROWSER_APPS.get(b)
+            if app and _installed(app):
+                _launch(["open", "-a", app, url], url)
+                return b
+    webbrowser.open(url)
+    return ""
+
+
 def _open(path: str) -> None:
     """Open a finished file in whatever app handles it."""
     opener = "open" if sys.platform == "darwin" else "xdg-open"
@@ -384,6 +646,7 @@ def start(host: str = "127.0.0.1", port: int = 8719,
     except OSError:
         httpd = ThreadingHTTPServer((host, 0), Handler)
     requeued = state.restore(MANAGER, resume=resume)
+    _sweep_cookies()
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     url = f"http://{host}:{httpd.server_address[1]}/"
     LOCK.write(url=url, port=httpd.server_address[1])

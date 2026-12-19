@@ -15,7 +15,7 @@ _.python.venv = { path = ".venv", create = true, uv_create_args = ["--seed"] }
 
 [tasks.install]
 description = "Create .venv and install yt-dlp and the window toolkit"
-run = "uv pip install -U yt-dlp pywebview"
+run = "uv pip install -U 'yt-dlp[default,curl-cffi]' pywebview"
 
 [tasks."ui:deps"]
 description = "Install the UI's npm packages"
@@ -71,4 +71,4 @@ run = ["uv pip install -U pyinstaller", "./make-app.sh"]
 
 [tasks.update]
 description = "Upgrade the yt-dlp extractor set"
-run = "uv pip install -U yt-dlp"
+run = "uv pip install -U 'yt-dlp[default,curl-cffi]'"

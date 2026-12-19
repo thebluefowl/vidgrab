@@ -8,6 +8,8 @@ detected and refused rather than half-downloaded.
 from __future__ import annotations
 
 import itertools
+import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -15,7 +17,7 @@ import sys
 import threading
 import time
 import uuid
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
 import yt_dlp
@@ -104,9 +106,15 @@ def _base_opts(o: "Options") -> dict[str, Any]:
         "http_chunk_size": o.chunk_size or None,
         # If a stream crawls below this, re-extract instead of riding it out.
         "throttledratelimit": o.throttle_floor or None,
+        # YouTube needs a JS runtime for its challenges; use whichever is installed.
+        "js_runtimes": {"deno": {}, "node": {}, "bun": {}},
     }
     if external_active(o):
-        opts["external_downloader"] = {"default": "aria2c"}
+        # "auto" hands aria2c only plain files, where its 16 connections win;
+        # HLS/DASH fragments are already parallel in the native downloader.
+        opts["external_downloader"] = (
+            {"default": "aria2c"} if o.downloader == "aria2c" else {"http": "aria2c"}
+        )
         opts["external_downloader_args"] = {"aria2c": list(ARIA2_ARGS)}
         # aria2c manages its own parallelism; yt-dlp's fragment pool would fight it.
         opts.pop("http_chunk_size", None)
@@ -123,6 +131,9 @@ def _base_opts(o: "Options") -> dict[str, Any]:
         opts["proxy"] = o.proxy
     if o.rate_limit:
         opts["ratelimit"] = o.rate_limit
+        # A cap the user chose is not the site throttling: split across parallel
+        # pieces it can fall below the floor and abort the download.
+        opts["throttledratelimit"] = None
     return opts
 
 
@@ -141,18 +152,18 @@ class Options:
     sub_langs: str = "en.*"
     embed_subs: bool = False
     thumbnail: bool = False
-    metadata: bool = True
+    # Off by default: yt-dlp embeds it in a second ffmpeg pass that rewrites the whole file.
+    metadata: bool = False
     sponsorblock: bool = False
     section: str = ""  # "1:30-4:00" — fetch only this range
     split_chapters: bool = False  # one file per chapter
     layout: str = "flat"  # flat | uploader | plex — picks an output template
     live_duration: int = 0  # seconds to capture from a live stream, 0 = until stopped
     live_from_start: bool = False
-    connections: int = 8  # parallel fragments (HLS/DASH) — native downloader only
-    # native by default: aria2c takes over the whole transfer on single-file
-    # downloads, which means yt-dlp emits no progress at all. Opt in when you
-    # want it; progress is then polled off the file on disk instead.
-    downloader: str = "native"  # native | aria2c | auto (aria2c if installed)
+    connections: int = 16  # parallel fragments (HLS/DASH) — native downloader only
+    # auto: aria2c for plain files when installed (yt-dlp then reports no progress,
+    # so it is polled off the growing file), native for HLS/DASH.
+    downloader: str = "auto"  # native | aria2c | auto
     buffer_size: int = 1 << 20  # socket read size
     chunk_size: int = 10 << 20  # ranged-request size, 0 = one long request
     throttle_floor: int = 100 << 10  # re-extract if speed drops below this, 0 = off
@@ -190,13 +201,105 @@ def assert_no_drm(info: dict) -> None:
         raise DrmProtected("every available format is DRM-protected")
 
 
+# "Check link" results, kept briefly so the Save that follows does not fetch the
+# page again. Short-lived because the media URLs inside them expire.
+INFO_TTL = 300.0
+_INFO: dict[tuple[str, str], tuple[float, dict]] = {}
+_INFO_LOCK = threading.Lock()
+
+
+def _info_key(url: str, o: Options) -> tuple[str, str]:
+    # Pinning a format after a check must still hit: fmt only matters at download.
+    d = asdict(o)
+    d.pop("fmt")
+    return url, json.dumps(d, sort_keys=True)
+
+
+def extract(url: str, o: Options) -> dict:
+    """Fetch metadata + formats once, without downloading. Raw yt-dlp info."""
+    opts = build_opts(o)
+    opts["skip_download"] = True
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            return ydl.extract_info(url, download=False)
+    except yt_dlp.utils.DownloadError as e:
+        # Cloudflare's bot check: yt-dlp itself says to retry as a real browser.
+        # Off by default because it is slower; on only when the site demands it.
+        if "impersonate" not in str(e):
+            raise
+    opts["extractor_args"] = {**opts.get("extractor_args", {}), "generic": {"impersonate": [""]}}
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        return ydl.extract_info(url, download=False)
+
+
+def _remember(url: str, o: Options, info: dict) -> None:
+    now = time.time()
+    with _INFO_LOCK:
+        for k in [k for k, (t, _) in _INFO.items() if now - t > INFO_TTL]:
+            del _INFO[k]
+        _INFO[_info_key(url, o)] = (now, info)
+
+
+def _cached_or_extract(url: str, o: Options) -> dict:
+    with _INFO_LOCK:
+        hit = _INFO.pop(_info_key(url, o), None)
+    if hit and time.time() - hit[0] < INFO_TTL:
+        return hit[1]
+    return extract(url, o)
+
+
+def _download_info(info: dict, o: Options, hooks: list | None = None) -> None:
+    """Download from already-extracted info, as yt-dlp's --load-info-json does."""
+    opts = build_opts(o, hooks)
+    # The throttle floor is checked per piece; on a segmented-only stream (HLS/DASH)
+    # sixteen parallel pieces each fall under it and the whole download aborts.
+    if _segmented_only(info):
+        opts["throttledratelimit"] = None
+    _fix_script_ext(info)
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        ydl.process_ie_result(ydl.sanitize_info(info, True), download=True)
+
+
+try:
+    from yt_dlp.utils._utils import _UnsafeExtensionError
+
+    _SAFE_EXTS = frozenset(_UnsafeExtensionError.ALLOWED_EXTENSIONS)
+except (ImportError, AttributeError):  # private in yt-dlp; fall back to the common ones
+    _SAFE_EXTS = frozenset({"mp4", "m4a", "webm", "mkv", "mov", "flv", "ts", "mp3", "ogg", "m3u8", "mpd"})
+
+
+def _name_direct(info: dict, title: str) -> None:
+    """A bare file link has no real title or id: yt-dlp uses the URL's last path
+    part, query string and all, which can exceed the 255-byte filename limit.
+    Use the page title the extension sent and a short id from the URL."""
+    if title and title != info.get("webpage_url"):
+        info["title"] = title
+    vid = str(info.get("id") or "")
+    if len(vid) > 40 or "?" in vid:
+        info["id"] = hashlib.sha1(vid.encode()).hexdigest()[:10]
+
+
+def _fix_script_ext(info: dict) -> None:
+    """A direct video served from e.g. stream.php?file=… takes "php" as its extension
+    from the URL, which yt-dlp refuses to write. Name it by its content type instead."""
+    for f in [info, *(info.get("formats") or [])]:
+        ext = f.get("ext")
+        if ext and ext not in _SAFE_EXTS:
+            guess = yt_dlp.utils.mimetype2ext(f"video/{f.get('format_id') or ''}")
+            f["ext"] = guess if guess in _SAFE_EXTS else ("m4a" if f.get("vcodec") == "none" else "mp4")
+
+
+def _segmented_only(info: dict) -> bool:
+    formats = info.get("formats") or [info]
+    protos = {str(f.get("protocol") or "") for f in formats}
+    return bool(protos) and not any(p in ("http", "https") for p in protos)
+
+
 def probe(url: str, o: Options | None = None) -> dict:
     """Fetch metadata + the format table without downloading anything."""
     o = o or Options()
-    opts = _base_opts(o)
-    opts["skip_download"] = True
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=False)
+    info = extract(url, o)
+    _remember(url, o, info)
     if info.get("_type") == "playlist":
         entries = [e for e in (info.get("entries") or []) if e]
         return {
@@ -363,6 +466,7 @@ class Job:
     url: str
     opts: Options
     title: str = ""
+    thumbnail: str = ""
     status: str = "queued"  # queued|probing|downloading|processing|done|error|cancelled
     percent: float = 0.0
     speed: float = 0.0
@@ -373,7 +477,10 @@ class Job:
     error: str = ""
     started: float = field(default_factory=time.time)
     finished: float = 0.0
+    tries: int = 1
+    replaces: str = ""  # id of the failed job this one superseded
     _external_failed: bool = False
+    _hooked: bool = False
     _cancel: threading.Event = field(default_factory=threading.Event, repr=False)
 
     def as_dict(self) -> dict:
@@ -381,6 +488,7 @@ class Job:
             "id": self.id,
             "url": self.url,
             "title": self.title or self.url,
+            "thumbnail": self.thumbnail,
             "status": self.status,
             "percent": round(self.percent, 1),
             "speed": self.speed,
@@ -391,6 +499,8 @@ class Job:
             "error": self.error,
             "started": self.started,
             "finished": self.finished,
+            "tries": self.tries,
+            "replaces": self.replaces,
             "format": self.opts.fmt,
             "out_dir": self.opts.out_dir,
             "downloader": self.opts.downloader,
@@ -491,6 +601,17 @@ class Manager:
     def workers(self) -> int:
         return self._sem.limit
 
+    def remove(self, jid: str) -> bool:
+        """Drop one finished job from the list (never its file). False if still live; KeyError if unknown."""
+        with self._lock:
+            job = self.jobs[jid]
+            if job.status not in ("done", "error", "cancelled"):
+                return False
+            self.order.remove(jid)
+            del self.jobs[jid]
+        self._changed()
+        return True
+
     def clear_finished(self) -> int:
         with self._lock:
             dead = [i for i in self.order if self.jobs[i].status in ("done", "error", "cancelled")]
@@ -509,8 +630,13 @@ class Manager:
             poller: threading.Thread | None = None
             try:
                 job.status = "probing"
-                info = probe(job.url, job.opts)
+                info = _cached_or_extract(job.url, job.opts)
+                if info.get("_type") != "playlist":
+                    assert_no_drm(info)
+                if info.get("direct"):
+                    _name_direct(info, job.title)
                 job.title = info.get("title") or job.url
+                job.thumbnail = info.get("thumbnail") or ""
                 job.status = "downloading"
                 os.makedirs(job.opts.out_dir, exist_ok=True)
                 if external_active(job.opts):
@@ -520,7 +646,7 @@ class Manager:
                     poller = threading.Thread(target=self._poll_disk, args=(job,), daemon=True)
                     poller.start()
                 try:
-                    self._download(job)
+                    self._download(job, info)
                 except DownloadError:
                     if not external_active(job.opts) or job._cancel.is_set():
                         raise
@@ -529,7 +655,7 @@ class Manager:
                     job._external_failed = True
                     job.opts = replace(job.opts, downloader="native")
                     job.percent, job.downloaded = 0.0, 0
-                    self._download(job)
+                    self._download(job, info)
                 if job.status != "cancelled":
                     job.status, job.percent = "done", 100.0
             except Cancelled:
@@ -551,15 +677,16 @@ class Manager:
                     except Exception:  # noqa: BLE001
                         pass
 
-    def _download(self, job: Job) -> None:
-        with yt_dlp.YoutubeDL(build_opts(job.opts, [lambda d: self._hook(job, d)])) as ydl:
-            ydl.download([job.url])
+    def _download(self, job: Job, info: dict) -> None:
+        _download_info(info, job.opts, [lambda d: self._hook(job, d)])
 
     def _poll_disk(self, job: Job) -> None:
         """Synthesize progress from file growth while an external downloader runs."""
         prev, prev_t = 0, time.time()
         while job.status in ("downloading", "processing") and not job._cancel.is_set():
             time.sleep(0.5)
+            if job._hooked:
+                return  # yt-dlp is reporting real progress (e.g. HLS under "auto")
             size = _largest_recent(job.opts.out_dir, since=job.started)
             now = time.time()
             if size > prev:
@@ -576,6 +703,7 @@ class Manager:
             raise Cancelled("cancelled by user")
         st = d.get("status")
         if st == "downloading":
+            job._hooked = True
             job.status = "downloading"
             job.downloaded = d.get("downloaded_bytes") or 0
             job.total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
@@ -653,10 +781,11 @@ def download(url: str, o: Options, on_progress=None) -> str:
         if on_progress:
             on_progress(d)
 
-    probe(url, o)  # raises DrmProtected before we write anything to disk
+    info = extract(url, o)
+    if info.get("_type") != "playlist":
+        assert_no_drm(info)  # before we write anything to disk
     os.makedirs(o.out_dir, exist_ok=True)
-    with yt_dlp.YoutubeDL(build_opts(o, [hook])) as ydl:
-        ydl.download([url])
+    _download_info(info, o, [hook])
     return result.get("path", "")
 
 

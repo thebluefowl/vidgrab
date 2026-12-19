@@ -7,12 +7,12 @@ venv="$here/.venv"
 if [ ! -x "$venv/bin/python" ]; then
   echo "setting up venv…" >&2
   python3 -m venv "$venv"
-  "$venv/bin/pip" -q install --upgrade pip yt-dlp
+  "$venv/bin/pip" -q install --upgrade pip "yt-dlp[default,curl-cffi]"
 fi
 
 # Keep the extractor set fresh — sites change constantly.
 if [ "${1:-}" = "update" ]; then
-  "$venv/bin/pip" install --upgrade yt-dlp
+  "$venv/bin/pip" install --upgrade "yt-dlp[default,curl-cffi]"
   exit 0
 fi
 

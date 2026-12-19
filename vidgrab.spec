@@ -28,7 +28,8 @@ datas = [("vidgrab/web", "web")]
 binaries = []
 hiddenimports = []
 
-for pkg in ("yt_dlp", "webview"):
+# yt_dlp_ejs ships the JS for YouTube challenges as data; curl_cffi has a native lib.
+for pkg in ("yt_dlp", "yt_dlp_ejs", "curl_cffi", "webview"):
     pkg_datas, pkg_binaries, pkg_hidden = collect_all(pkg)
     datas += pkg_datas
     binaries += pkg_binaries

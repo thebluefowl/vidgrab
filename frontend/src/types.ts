@@ -14,6 +14,8 @@ export interface Job {
   id: string
   url: string
   title: string
+  /** Remote image URL from the site, or "" when it had none. */
+  thumbnail: string
   status: JobStatus
   percent: number
   speed: number
@@ -24,6 +26,8 @@ export interface Job {
   error: string
   started: number
   finished: number
+  tries: number
+  replaces?: string
   format: string
   out_dir: string
   downloader: string
@@ -72,6 +76,8 @@ export type Theme = 'auto' | 'light' | 'dark'
 
 /** App-level preferences, persisted server-side in settings.json. */
 export interface AppSettings {
+  /** cookies_from_browser names of the browsers installed, best first. */
+  browsers?: string[]
   theme: Theme
   out_dir: string
   quality: string

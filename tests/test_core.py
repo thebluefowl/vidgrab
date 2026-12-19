@@ -112,6 +112,82 @@ def test_aria2c_drops_yt_dlps_own_chunking():
     assert "http_chunk_size" not in opts
 
 
+def test_auto_gives_aria2c_only_plain_files(monkeypatch):
+    monkeypatch.setattr(core, "have_aria2", lambda: True)
+    opts = core.build_opts(core.Options(downloader="auto"))
+    assert opts["external_downloader"] == {"http": "aria2c"}
+
+
+# ---- one page fetch per download
+
+class FakeYDL:
+    """Stands in for yt_dlp.YoutubeDL, counting page fetches and downloads."""
+
+    extracted = 0
+    downloaded: list = []
+
+    def __init__(self, params):
+        self.params = params
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def extract_info(self, url, download=False):
+        assert not download
+        FakeYDL.extracted += 1
+        return {"id": "x", "title": "T", "webpage_url": url,
+                "formats": [{"format_id": "18", "ext": "mp4"}]}
+
+    @staticmethod
+    def sanitize_info(info, remove_private_keys=False):
+        return dict(info)
+
+    def process_ie_result(self, info, download=True):
+        FakeYDL.downloaded.append((info["id"], self.params["format"]))
+
+
+@pytest.fixture
+def fake_ydl(monkeypatch, tmp_path):
+    FakeYDL.extracted, FakeYDL.downloaded = 0, []
+    monkeypatch.setattr(core.yt_dlp, "YoutubeDL", FakeYDL)
+    monkeypatch.setattr(core, "_INFO", {})
+    return core.Options(out_dir=str(tmp_path), downloader="native")
+
+
+def _finish(m, job):
+    deadline = time.time() + 5
+    while job.status not in ("done", "error", "cancelled") and time.time() < deadline:
+        time.sleep(0.01)
+    assert job.status == "done", job.error
+
+
+def test_a_download_fetches_the_page_once(fake_ydl):
+    m = core.Manager(workers=1)
+    _finish(m, m.submit("https://example.com/v", fake_ydl))
+    assert FakeYDL.extracted == 1
+    assert FakeYDL.downloaded == [("x", fake_ydl.selector())]
+
+
+def test_save_after_check_link_reuses_the_check(fake_ydl):
+    core.probe("https://example.com/v", fake_ydl)
+    m = core.Manager(workers=1)
+    # Pinning a format from the check's table must still reuse it.
+    _finish(m, m.submit("https://example.com/v", core.replace(fake_ydl, fmt="18")))
+    assert FakeYDL.extracted == 1
+    assert FakeYDL.downloaded == [("x", "18")]
+
+
+def test_a_stale_check_is_fetched_again(fake_ydl, monkeypatch):
+    core.probe("https://example.com/v", fake_ydl)
+    monkeypatch.setattr(core, "INFO_TTL", 0.0)
+    m = core.Manager(workers=1)
+    _finish(m, m.submit("https://example.com/v", fake_ydl))
+    assert FakeYDL.extracted == 2
+
+
 # ---- the queue
 
 def test_queue_round_trips():
@@ -158,3 +234,81 @@ def test_clear_finished_keeps_running_jobs():
         m.order.append(job.id)
     assert m.clear_finished() == 2
     assert [j["status"] for j in m.list()] == ["downloading"]
+
+
+def test_a_speed_limit_turns_off_the_throttle_floor():
+    # Otherwise a low cap split across parallel pieces reads as site throttling and aborts.
+    assert core.build_opts(core.Options())["throttledratelimit"] == 100 << 10
+    capped = core.build_opts(core.Options(rate_limit=1 << 20))
+    assert capped["ratelimit"] == 1 << 20 and capped["throttledratelimit"] is None
+
+
+def test_segmented_only_streams_skip_the_throttle_floor():
+    assert core._segmented_only({"formats": [{"protocol": "m3u8_native"}]})
+    assert not core._segmented_only({"formats": [{"protocol": "m3u8_native"}, {"protocol": "https"}]})
+    assert not core._segmented_only({"protocol": "https"})
+
+
+def test_a_cloudflare_check_retries_as_a_browser(monkeypatch):
+    import yt_dlp
+
+    seen = []
+
+    class Blocked(FakeYDL):
+        def extract_info(self, url, download=False):
+            args = self.params.get("extractor_args", {})
+            seen.append(args)
+            if "generic" not in args:
+                raise yt_dlp.utils.DownloadError(
+                    'Got HTTP Error 403 caused by Cloudflare anti-bot challenge; '
+                    'try again with --extractor-args "generic:impersonate"')
+            return super().extract_info(url, download)
+
+    monkeypatch.setattr(core.yt_dlp, "YoutubeDL", Blocked)
+    assert core.extract("https://cf.example/v", core.Options())["id"] == "x"
+    assert seen[-1]["generic"] == {"impersonate": [""]} and len(seen) == 2
+
+
+def test_other_errors_are_not_retried(monkeypatch):
+    import yt_dlp
+
+    class Gone(FakeYDL):
+        def extract_info(self, url, download=False):
+            raise yt_dlp.utils.DownloadError("HTTP Error 404: Not Found")
+
+    monkeypatch.setattr(core.yt_dlp, "YoutubeDL", Gone)
+    with pytest.raises(yt_dlp.utils.DownloadError):
+        core.extract("https://x.example/v", core.Options())
+
+
+def _seed(m, jid, status):
+    job = core.Job(id=jid, url="u", opts=core.Options())
+    job.status = status
+    m.jobs[jid] = job
+    m.order.append(jid)
+
+
+def test_remove_drops_one_finished_job_and_refuses_live_or_unknown():
+    m = core.Manager(workers=1)
+    _seed(m, "a", "error")
+    _seed(m, "b", "done")
+    _seed(m, "c", "downloading")
+    assert m.remove("a") is True
+    assert [j["id"] for j in m.list()] == ["b", "c"]
+    assert m.remove("c") is False and "c" in m.jobs
+    with pytest.raises(KeyError):
+        m.remove("nope")
+
+
+def test_script_extension_is_renamed_by_content_type():
+    from vidgrab import core
+    info = {"ext": "php", "formats": [{"format_id": "mp4", "ext": "php"}, {"format_id": "x-weird", "ext": "aspx", "vcodec": "none"}]}
+    core._fix_script_ext(info)
+    assert info["ext"] == "mp4" and info["formats"][0]["ext"] == "mp4" and info["formats"][1]["ext"] == "m4a"
+
+
+def test_direct_link_gets_page_title_and_short_id():
+    from vidgrab import core
+    info = {"direct": True, "id": "remote_control.php?file=" + "x" * 300, "title": "remote_control"}
+    core._name_direct(info, "Kitchen | Site")
+    assert info["title"] == "Kitchen | Site" and len(info["id"]) == 10

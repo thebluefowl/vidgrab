@@ -1,0 +1,638 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-19T08:39:23+00:00",
+  "title": "Design System: vidgrab",
+  "extensions": {
+    "colorMeta": {
+      "accent-fill": {
+        "role": "primary",
+        "displayName": "Save Blue",
+        "canonical": "#0071e3",
+        "tonalRamp": [
+          "oklch(15% 0.081 256.2)",
+          "oklch(25% 0.109 256.2)",
+          "oklch(35% 0.137 256.2)",
+          "oklch(45% 0.165 256.2)",
+          "oklch(55% 0.193 256.2)",
+          "oklch(70% 0.151 256.2)",
+          "oklch(85% 0.109 256.2)",
+          "oklch(95% 0.081 256.2)"
+        ]
+      },
+      "accent-line": {
+        "role": "primary",
+        "displayName": "Signal Blue",
+        "canonical": "#0a84ff",
+        "tonalRamp": [
+          "oklch(15% 0.086 255.5)",
+          "oklch(25% 0.116 255.5)",
+          "oklch(35% 0.146 255.5)",
+          "oklch(45% 0.176 255.5)",
+          "oklch(55% 0.206 255.5)",
+          "oklch(70% 0.161 255.5)",
+          "oklch(85% 0.116 255.5)",
+          "oklch(95% 0.086 255.5)"
+        ]
+      },
+      "accent-ink": {
+        "role": "primary",
+        "displayName": "Link Blue",
+        "canonical": "#0066cc",
+        "tonalRamp": [
+          "oklch(15% 0.074 255.8)",
+          "oklch(25% 0.1 255.8)",
+          "oklch(35% 0.126 255.8)",
+          "oklch(45% 0.151 255.8)",
+          "oklch(55% 0.177 255.8)",
+          "oklch(70% 0.138 255.8)",
+          "oklch(85% 0.1 255.8)",
+          "oklch(95% 0.074 255.8)"
+        ]
+      },
+      "done-green": {
+        "role": "status",
+        "displayName": "Done Green",
+        "canonical": "#248a3d",
+        "tonalRamp": [
+          "oklch(15% 0.061 147.5)",
+          "oklch(25% 0.082 147.5)",
+          "oklch(35% 0.104 147.5)",
+          "oklch(45% 0.125 147.5)",
+          "oklch(55% 0.146 147.5)",
+          "oklch(70% 0.114 147.5)",
+          "oklch(85% 0.082 147.5)",
+          "oklch(95% 0.061 147.5)"
+        ]
+      },
+      "failed-red": {
+        "role": "status",
+        "displayName": "Failed Red",
+        "canonical": "#d70015",
+        "tonalRamp": [
+          "oklch(15% 0.094 27.3)",
+          "oklch(25% 0.127 27.3)",
+          "oklch(35% 0.16 27.3)",
+          "oklch(45% 0.193 27.3)",
+          "oklch(55% 0.225 27.3)",
+          "oklch(70% 0.176 27.3)",
+          "oklch(85% 0.127 27.3)",
+          "oklch(95% 0.094 27.3)"
+        ]
+      },
+      "failed-fill": {
+        "role": "status",
+        "displayName": "Failed Badge Fill",
+        "canonical": "rgba(215,0,21,.86)",
+        "tonalRamp": [
+          "oklch(15% 0.094 27.3)",
+          "oklch(25% 0.127 27.3)",
+          "oklch(35% 0.16 27.3)",
+          "oklch(45% 0.193 27.3)",
+          "oklch(55% 0.225 27.3)",
+          "oklch(70% 0.176 27.3)",
+          "oklch(85% 0.127 27.3)",
+          "oklch(95% 0.094 27.3)"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Cool Paper",
+        "canonical": "#f5f6f8",
+        "tonalRamp": [
+          "oklch(15% 0.001 264.5)",
+          "oklch(25% 0.002 264.5)",
+          "oklch(35% 0.002 264.5)",
+          "oklch(45% 0.002 264.5)",
+          "oklch(55% 0.003 264.5)",
+          "oklch(70% 0.002 264.5)",
+          "oklch(85% 0.002 264.5)",
+          "oklch(95% 0.001 264.5)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Graphite Ink",
+        "canonical": "#1d1d1f",
+        "tonalRamp": [
+          "oklch(15% 0.002 286.1)",
+          "oklch(25% 0.002 286.1)",
+          "oklch(35% 0.003 286.1)",
+          "oklch(45% 0.003 286.1)",
+          "oklch(55% 0.004 286.1)",
+          "oklch(70% 0.003 286.1)",
+          "oklch(85% 0.002 286.1)",
+          "oklch(95% 0.002 286.1)"
+        ]
+      },
+      "ink-dim": {
+        "role": "neutral",
+        "displayName": "Dim Ink",
+        "canonical": "#5e5e63",
+        "tonalRamp": [
+          "oklch(15% 0.003 286.1)",
+          "oklch(25% 0.004 286.1)",
+          "oklch(35% 0.006 286.1)",
+          "oklch(45% 0.007 286.1)",
+          "oklch(55% 0.008 286.1)",
+          "oklch(70% 0.006 286.1)",
+          "oklch(85% 0.004 286.1)",
+          "oklch(95% 0.003 286.1)"
+        ]
+      },
+      "ink-faint": {
+        "role": "neutral",
+        "displayName": "Faint Ink",
+        "canonical": "#8e8e93",
+        "tonalRamp": [
+          "oklch(15% 0.003 286.2)",
+          "oklch(25% 0.004 286.2)",
+          "oklch(35% 0.005 286.2)",
+          "oklch(45% 0.006 286.2)",
+          "oklch(55% 0.007 286.2)",
+          "oklch(70% 0.006 286.2)",
+          "oklch(85% 0.004 286.2)",
+          "oklch(95% 0.003 286.2)"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "rgba(0,0,0,.08)",
+        "tonalRamp": [
+          "oklch(15% 0.0 0.0)",
+          "oklch(25% 0.0 0.0)",
+          "oklch(35% 0.0 0.0)",
+          "oklch(45% 0.0 0.0)",
+          "oklch(55% 0.0 0.0)",
+          "oklch(70% 0.0 0.0)",
+          "oklch(85% 0.0 0.0)",
+          "oklch(95% 0.0 0.0)"
+        ]
+      },
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Strong Hairline",
+        "canonical": "rgba(0,0,0,.14)",
+        "tonalRamp": [
+          "oklch(15% 0.0 0.0)",
+          "oklch(25% 0.0 0.0)",
+          "oklch(35% 0.0 0.0)",
+          "oklch(45% 0.0 0.0)",
+          "oklch(55% 0.0 0.0)",
+          "oklch(70% 0.0 0.0)",
+          "oklch(85% 0.0 0.0)",
+          "oklch(95% 0.0 0.0)"
+        ]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field",
+        "canonical": "rgba(255,255,255,.72)",
+        "tonalRamp": [
+          "oklch(15% 0.0 89.9)",
+          "oklch(25% 0.0 89.9)",
+          "oklch(35% 0.0 89.9)",
+          "oklch(45% 0.0 89.9)",
+          "oklch(55% 0.0 89.9)",
+          "oklch(70% 0.0 89.9)",
+          "oklch(85% 0.0 89.9)",
+          "oklch(95% 0.0 89.9)"
+        ]
+      },
+      "glass": {
+        "role": "neutral",
+        "displayName": "Glass",
+        "canonical": "rgba(255,255,255,.6)",
+        "tonalRamp": [
+          "oklch(15% 0.0 89.9)",
+          "oklch(25% 0.0 89.9)",
+          "oklch(35% 0.0 89.9)",
+          "oklch(45% 0.0 89.9)",
+          "oklch(55% 0.0 89.9)",
+          "oklch(70% 0.0 89.9)",
+          "oklch(85% 0.0 89.9)",
+          "oklch(95% 0.0 89.9)"
+        ]
+      },
+      "glass-strong": {
+        "role": "neutral",
+        "displayName": "Strong Glass",
+        "canonical": "rgba(255,255,255,.8)",
+        "tonalRamp": [
+          "oklch(15% 0.0 89.9)",
+          "oklch(25% 0.0 89.9)",
+          "oklch(35% 0.0 89.9)",
+          "oklch(45% 0.0 89.9)",
+          "oklch(55% 0.0 89.9)",
+          "oklch(70% 0.0 89.9)",
+          "oklch(85% 0.0 89.9)",
+          "oklch(95% 0.0 89.9)"
+        ]
+      },
+      "chip": {
+        "role": "neutral",
+        "displayName": "Chip",
+        "canonical": "rgba(255,255,255,.7)",
+        "tonalRamp": [
+          "oklch(15% 0.0 89.9)",
+          "oklch(25% 0.0 89.9)",
+          "oklch(35% 0.0 89.9)",
+          "oklch(45% 0.0 89.9)",
+          "oklch(55% 0.0 89.9)",
+          "oklch(70% 0.0 89.9)",
+          "oklch(85% 0.0 89.9)",
+          "oklch(95% 0.0 89.9)"
+        ]
+      },
+      "chip-hover": {
+        "role": "neutral",
+        "displayName": "Chip Hover",
+        "canonical": "rgba(255,255,255,.95)",
+        "tonalRamp": [
+          "oklch(15% 0.0 89.9)",
+          "oklch(25% 0.0 89.9)",
+          "oklch(35% 0.0 89.9)",
+          "oklch(45% 0.0 89.9)",
+          "oklch(55% 0.0 89.9)",
+          "oklch(70% 0.0 89.9)",
+          "oklch(85% 0.0 89.9)",
+          "oklch(95% 0.0 89.9)"
+        ]
+      },
+      "ground-dark": {
+        "role": "neutral",
+        "displayName": "Cool Paper (dark)",
+        "canonical": "#111214",
+        "tonalRamp": [
+          "oklch(15% 0.002 264.5)",
+          "oklch(25% 0.002 264.5)",
+          "oklch(35% 0.003 264.5)",
+          "oklch(45% 0.004 264.5)",
+          "oklch(55% 0.004 264.5)",
+          "oklch(70% 0.003 264.5)",
+          "oklch(85% 0.002 264.5)",
+          "oklch(95% 0.002 264.5)"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Graphite Ink (dark)",
+        "canonical": "#f5f5f7",
+        "tonalRamp": [
+          "oklch(15% 0.001 286.4)",
+          "oklch(25% 0.001 286.4)",
+          "oklch(35% 0.002 286.4)",
+          "oklch(45% 0.002 286.4)",
+          "oklch(55% 0.003 286.4)",
+          "oklch(70% 0.002 286.4)",
+          "oklch(85% 0.001 286.4)",
+          "oklch(95% 0.001 286.4)"
+        ]
+      },
+      "ink-dim-dark": {
+        "role": "neutral",
+        "displayName": "Dim Ink (dark)",
+        "canonical": "#a1a1a6",
+        "tonalRamp": [
+          "oklch(15% 0.003 286.2)",
+          "oklch(25% 0.004 286.2)",
+          "oklch(35% 0.005 286.2)",
+          "oklch(45% 0.006 286.2)",
+          "oklch(55% 0.007 286.2)",
+          "oklch(70% 0.006 286.2)",
+          "oklch(85% 0.004 286.2)",
+          "oklch(95% 0.003 286.2)"
+        ]
+      },
+      "accent-line-dark": {
+        "role": "primary",
+        "displayName": "Signal Blue (dark)",
+        "canonical": "#409cff",
+        "tonalRamp": [
+          "oklch(15% 0.071 253.0)",
+          "oklch(25% 0.096 253.0)",
+          "oklch(35% 0.12 253.0)",
+          "oklch(45% 0.145 253.0)",
+          "oklch(55% 0.17 253.0)",
+          "oklch(70% 0.133 253.0)",
+          "oklch(85% 0.096 253.0)",
+          "oklch(95% 0.071 253.0)"
+        ]
+      },
+      "accent-ink-dark": {
+        "role": "primary",
+        "displayName": "Link Blue (dark)",
+        "canonical": "#4da3ff",
+        "tonalRamp": [
+          "oklch(15% 0.066 252.4)",
+          "oklch(25% 0.089 252.4)",
+          "oklch(35% 0.113 252.4)",
+          "oklch(45% 0.136 252.4)",
+          "oklch(55% 0.159 252.4)",
+          "oklch(70% 0.124 252.4)",
+          "oklch(85% 0.089 252.4)",
+          "oklch(95% 0.066 252.4)"
+        ]
+      },
+      "done-green-dark": {
+        "role": "status",
+        "displayName": "Done Green (dark)",
+        "canonical": "#30d158",
+        "tonalRamp": [
+          "oklch(15% 0.087 147.0)",
+          "oklch(25% 0.117 147.0)",
+          "oklch(35% 0.148 147.0)",
+          "oklch(45% 0.178 147.0)",
+          "oklch(55% 0.208 147.0)",
+          "oklch(70% 0.163 147.0)",
+          "oklch(85% 0.117 147.0)",
+          "oklch(95% 0.087 147.0)"
+        ]
+      },
+      "failed-red-dark": {
+        "role": "status",
+        "displayName": "Failed Red (dark)",
+        "canonical": "#ff6961",
+        "tonalRamp": [
+          "oklch(15% 0.077 25.9)",
+          "oklch(25% 0.104 25.9)",
+          "oklch(35% 0.131 25.9)",
+          "oklch(45% 0.158 25.9)",
+          "oklch(55% 0.185 25.9)",
+          "oklch(70% 0.144 25.9)",
+          "oklch(85% 0.104 25.9)",
+          "oklch(95% 0.077 25.9)"
+        ]
+      },
+      "glass-dark": {
+        "role": "neutral",
+        "displayName": "Glass (dark)",
+        "canonical": "rgba(40,40,44,.58)",
+        "tonalRamp": [
+          "oklch(15% 0.003 285.9)",
+          "oklch(25% 0.004 285.9)",
+          "oklch(35% 0.005 285.9)",
+          "oklch(45% 0.006 285.9)",
+          "oklch(55% 0.007 285.9)",
+          "oklch(70% 0.006 285.9)",
+          "oklch(85% 0.004 285.9)",
+          "oklch(95% 0.003 285.9)"
+        ]
+      },
+      "glass-strong-dark": {
+        "role": "neutral",
+        "displayName": "Strong Glass (dark)",
+        "canonical": "rgba(30,30,34,.8)",
+        "tonalRamp": [
+          "oklch(15% 0.003 285.8)",
+          "oklch(25% 0.004 285.8)",
+          "oklch(35% 0.005 285.8)",
+          "oklch(45% 0.006 285.8)",
+          "oklch(55% 0.008 285.8)",
+          "oklch(70% 0.006 285.8)",
+          "oklch(85% 0.004 285.8)",
+          "oklch(95% 0.003 285.8)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Current aggregate speed figure; tile percentage is its 28px sibling."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Empty-state prompt; settings sheet title is 20px."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Tile names, setting names, Advanced row heading."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Link field and prose; controls use 14px/500."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels, meta lines, hints; section heads 13px/600 dim, axis 11px."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Inline code only."
+      }
+    },
+    "shadows": [
+      {
+        "name": "ambient",
+        "value": "0 10px 30px rgba(22,30,48,.12),0 1px 3px rgba(22,30,48,.08)",
+        "purpose": "Glass panes, menus, toast, drop target, sheet. Dark: 0 10px 30px rgba(0,0,0,.45),0 1px 3px rgba(0,0,0,.4)."
+      },
+      {
+        "name": "tile",
+        "value": "0 12px 30px rgba(22,30,48,.16)",
+        "purpose": "Every job tile. Dark: 0 12px 30px rgba(0,0,0,.5)."
+      },
+      {
+        "name": "glass-edge",
+        "value": "inset 0 1px 0 rgba(255,255,255,.75), inset 0 0 0 1px rgba(0,0,0,.06)",
+        "purpose": "Lit top edge and rim on every glass surface. Dark: rgba(255,255,255,.12) / rgba(255,255,255,.06)."
+      },
+      {
+        "name": "primary-glow",
+        "value": "inset 0 1px 0 rgba(255,255,255,.3),0 3px 10px rgba(0,113,227,.35)",
+        "purpose": "Save video only."
+      },
+      {
+        "name": "glass-material",
+        "value": "backdrop-filter: blur(24px) saturate(180%)",
+        "purpose": "Glass refraction; 30px on menus and the settings sheet, 14px on the drop scrim, 3px on the sheet scrim."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.16,1,.3,1)",
+        "purpose": "Default ease-out for fills, panels, menus, tiles."
+      },
+      {
+        "name": "fill",
+        "value": "width .7s var(--ease)",
+        "purpose": "Liquid progress fill and speed head."
+      },
+      {
+        "name": "sheen",
+        "value": "1.6s linear infinite",
+        "purpose": "Shimmer for unknown progress."
+      },
+      {
+        "name": "tile-enter",
+        "value": "opacity/transform/filter .4s var(--ease) from scale(.96) blur(8px)",
+        "purpose": "Tiles arrive out of soft focus; leave with .2s fade and blur."
+      },
+      {
+        "name": "panel",
+        "value": "grid-template-rows .3s var(--ease), opacity .2s",
+        "purpose": "Options panel fold."
+      },
+      {
+        "name": "menu",
+        "value": "opacity .16s, transform .2s var(--ease)",
+        "purpose": "Quality menu drop from top-right."
+      },
+      {
+        "name": "control",
+        "value": ".15s",
+        "purpose": "Button background, shadow and press scale."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "all durations 0; static 12% tint replaces the sheen",
+        "purpose": "prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow",
+        "value": "640px"
+      },
+      {
+        "name": "tile-narrow (container)",
+        "value": "200px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Save video: the one filled blue capsule per view.",
+      "html": "<button class=\"ds-btn-primary\">Save video</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:999px;cursor:pointer;white-space:nowrap;transition:background-color .15s,box-shadow .15s,transform .15s;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;height:38px;padding:0 18px;background:var(--accent,#0071e3);color:#fff;font-weight:600;font-size:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 3px 10px rgba(0,113,227,.35)}.ds-btn-primary:hover{background:color-mix(in srgb,var(--accent,#0071e3) 88%,#fff)}.ds-btn-primary:active{transform:scale(.97)}.ds-btn-primary:focus-visible{outline:2px solid var(--accent-line,#0a84ff);outline-offset:2px}"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Secondary toolbar action (Check link); fill appears on hover.",
+      "html": "<button class=\"ds-btn-quiet\">Check link</button>",
+      "css": ".ds-btn-quiet{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:999px;cursor:pointer;white-space:nowrap;transition:background-color .15s,box-shadow .15s,transform .15s;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;height:38px;padding:0 12px;background:none;color:var(--fg,#1d1d1f);font-weight:500;font-size:14px}.ds-btn-quiet:hover{background:var(--chip,rgba(255,255,255,.7))}.ds-btn-quiet:focus-visible{outline:2px solid var(--accent-line,#0a84ff);outline-offset:2px}"
+    },
+    {
+      "name": "Options Chip",
+      "kind": "chip",
+      "refersTo": "button-chip",
+      "description": "Labelled toggle that opens the options panel; blue tint when on.",
+      "html": "<button class=\"ds-chip\">Options</button> <button class=\"ds-chip ds-on\">Options</button>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:999px;cursor:pointer;white-space:nowrap;transition:background-color .15s,box-shadow .15s,transform .15s;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;height:38px;padding:0 14px 0 12px;background:var(--chip,rgba(255,255,255,.7));color:var(--fg,#1d1d1f);font-size:14px;font-weight:500}.ds-chip:hover{background:var(--chip-hover,rgba(255,255,255,.95))}.ds-chip.ds-on{background:rgba(10,132,255,.18);color:var(--accent-ink,#0066cc)}.ds-chip:focus-visible{outline:2px solid var(--accent-line,#0a84ff);outline-offset:2px}"
+    },
+    {
+      "name": "Glass Button",
+      "kind": "button",
+      "refersTo": "button-glass",
+      "description": "Small capsule on a tile lens: Play, Show file, Fix, Try again, Stop.",
+      "html": "<button class=\"ds-glass-btn\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M5 3.5v9l7-4.5z\" fill=\"currentColor\"/></svg>Play</button> <button class=\"ds-glass-btn ds-danger\">Stop</button>",
+      "css": ".ds-glass-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:999px;cursor:pointer;white-space:nowrap;transition:background-color .15s,box-shadow .15s,transform .15s;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;height:28px;padding:0 11px;font-size:12.5px;font-weight:500;color:var(--fg,#1d1d1f);background:var(--chip,rgba(255,255,255,.7));box-shadow:inset 0 1px 0 var(--glass-edge,rgba(255,255,255,.75))}.ds-glass-btn:hover{background:var(--chip-hover,rgba(255,255,255,.95))}.ds-glass-btn.ds-danger{color:var(--bad,#d70015)}.ds-glass-btn:focus-visible{outline:2px solid var(--accent-line,#0a84ff);outline-offset:2px}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Form field in the options panel and settings sheet.",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"1:30-4:00\">",
+      "css": ".ds-input{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;height:34px;width:220px;padding:0 10px;font-size:14px;border-radius:10px;border:1px solid var(--line,rgba(0,0,0,.08));background:var(--field,rgba(255,255,255,.72));color:var(--fg,#1d1d1f)}.ds-input::placeholder{color:var(--faint,#8e8e93)}.ds-input:focus-visible{outline:2px solid var(--accent-line,#0a84ff);outline-offset:2px}"
+    },
+    {
+      "name": "Glass Toolbar",
+      "kind": "nav",
+      "refersTo": null,
+      "description": "The dock: a wrapping glass capsule over scrolling tiles.",
+      "html": "<div class=\"ds-toolbar\"><input class=\"ds-link\" placeholder=\"Paste a video link\"><button class=\"ds-tb-quiet\">Check link</button><button class=\"ds-tb-primary\">Save video</button></div>",
+      "css": ".ds-toolbar{background:var(--glass,rgba(255,255,255,.6));-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);box-shadow:inset 0 1px 0 var(--glass-edge,rgba(255,255,255,.75)),inset 0 0 0 1px var(--glass-rim,rgba(0,0,0,.06)),var(--shadow,0 10px 30px rgba(22,30,48,.12),0 1px 3px rgba(22,30,48,.08));font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;display:flex;align-items:center;gap:6px;padding:6px;border-radius:26px;width:520px}.ds-link{flex:1;min-height:38px;border:0;border-radius:19px;padding:9px 14px;font:15px/20px inherit;background:var(--field,rgba(255,255,255,.72));box-shadow:inset 0 1px 2px rgba(0,0,0,.06)}.ds-tb-quiet,.ds-tb-primary{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:999px;cursor:pointer;white-space:nowrap;transition:background-color .15s,box-shadow .15s,transform .15s;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;height:38px;font-size:14px}.ds-tb-quiet{padding:0 12px;background:none;font-weight:500}.ds-tb-quiet:hover{background:var(--chip,rgba(255,255,255,.7))}.ds-tb-primary{padding:0 18px;background:#0071e3;color:#fff;font-weight:600}.ds-link:focus-visible{outline:2px solid #0a84ff}"
+    },
+    {
+      "name": "Job Tile",
+      "kind": "card",
+      "refersTo": "tile-lens",
+      "description": "Signature: footage backdrop, glass lens filling like liquid with a lit meniscus.",
+      "html": "<article class=\"ds-tile\"><div class=\"ds-lens\"><div class=\"ds-fill\" style=\"width:62%\"></div><div class=\"ds-row\"><b class=\"ds-name\">Big Buck Bunny</b><span class=\"ds-pct\">62<small>%</small></span></div><p class=\"ds-meta\">318 MB of 512 MB · 8.4 MB/s</p></div></article>",
+      "css": ".ds-tile{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;position:relative;width:320px;height:240px;border-radius:26px;overflow:hidden;isolation:isolate;box-shadow:0 12px 30px rgba(22,30,48,.16);background:radial-gradient(110% 80% at 80% 0%,hsl(320 42% 62% / .9),transparent 65%),linear-gradient(180deg,hsl(320 38% 46%),hsl(320 40% 20%))}.ds-lens{background:var(--glass,rgba(255,255,255,.6));-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);box-shadow:inset 0 1px 0 var(--glass-edge,rgba(255,255,255,.75)),inset 0 0 0 1px var(--glass-rim,rgba(0,0,0,.06)),var(--shadow,0 10px 30px rgba(22,30,48,.12),0 1px 3px rgba(22,30,48,.08));position:absolute;left:10px;right:10px;bottom:10px;border-radius:20px;padding:10px 12px 10px 14px;display:grid;gap:6px;overflow:hidden}.ds-fill{position:absolute;inset:0 auto 0 0;border-radius:inherit;background:linear-gradient(90deg,rgba(10,132,255,.35),rgba(10,132,255,.72));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),6px 0 18px rgba(10,132,255,.35);transition:width .7s cubic-bezier(.16,1,.3,1)}.ds-fill::after{content:'';position:absolute;top:3px;bottom:3px;right:0;width:2px;border-radius:2px;background:rgba(255,255,255,.9);box-shadow:0 0 8px rgba(255,255,255,.7)}.ds-row{position:relative;display:flex;justify-content:space-between;align-items:center}.ds-name{font-size:14px}.ds-pct{font-size:28px;font-weight:600;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}.ds-pct small{font-size:14px;font-weight:500;color:#5e5e63}.ds-meta{position:relative;margin:0;font-size:12.5px;color:#5e5e63;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "status-badge",
+      "description": "Top-left capsule on failed or stopped tiles.",
+      "html": "<span class=\"ds-badge\">Couldn't save</span> <span class=\"ds-badge ds-stopped\">Stopped</span>",
+      "css": ".ds-badge{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;display:inline-flex;align-items:center;height:26px;padding:0 12px;border-radius:13px;font-size:12px;font-weight:600;color:#fff;background:var(--bad-fill,rgba(215,0,21,.86));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 3px 10px rgba(0,0,0,.2)}.ds-badge.ds-stopped{background:rgba(60,60,67,.82)}"
+    },
+    {
+      "name": "Advanced Row",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "Full-width entry to power features that lists what is inside.",
+      "html": "<button class=\"ds-advrow\"><span><b>Advanced</b><em>Sign in with your browser · Proxy · Speed limit · Parallel pieces · File names · Container</em></span><svg width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M6 3.5 10.5 8 6 12.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></button>",
+      "css": ".ds-advrow{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;display:flex;align-items:center;justify-content:space-between;gap:12px;width:440px;text-align:left;padding:10px 12px 10px 14px;border:0;border-radius:14px;cursor:pointer;background:var(--chip,rgba(255,255,255,.7));box-shadow:inset 0 0 0 1px var(--line,rgba(0,0,0,.08));color:var(--dim,#5e5e63)}.ds-advrow:hover{background:var(--chip-hover,rgba(255,255,255,.95));color:var(--fg,#1d1d1f)}.ds-advrow b{display:block;font-size:14px;font-weight:600;color:var(--fg,#1d1d1f)}.ds-advrow em{display:block;font-style:normal;font-size:12.5px}.ds-advrow:focus-visible{outline:2px solid var(--accent-line,#0a84ff);outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Glass Over the Footage",
+    "overview": "**Creative North Star: \"The Glass Over the Footage\"**\n\nvidgrab is a Mac window, not a web page. The videos you are saving are the interface: every job is a tile whose backdrop is its own thumbnail, and the controls are panes of glass floating over that footage. The ground is a cool, almost-white sheet (dark: near-black graphite), and everything that carries content sits on it as either a picture or a piece of glass.\n\nGlass is a material with a job, not a finish. It appears only where something real moves or sits behind it: the toolbar dock that tiles scroll under, the lens on each tile, the quality menu, the drop target. Where people read and fill in forms (the speed panel, the settings sheet) the surface goes quiet and nearly solid. Shape language is the capsule throughout; type is the system face with tabular figures, so numbers hold still while they change.\n\nDepth is available but never in the way. Advanced controls are discoverable from where people already look: a labelled Options button, an Advanced row that lists what is behind it, and a Fix button on failed tiles whose message names the setting.",
+    "keyCharacteristics": [
+      "Thumbnails (or a single-hue tonal field from the link) as the face of every job.",
+      "Glass only over real content; near-solid surfaces for reading and forms.",
+      "Capsule buttons and soft, large-radius containers.",
+      "One blue: a fill for the primary action, a lighter line for progress and focus.",
+      "Tabular figures on every changing number."
+    ],
+    "rules": [
+      {
+        "name": "The One Blue Rule",
+        "body": "Blue means \"act\" or \"moving\". It fills exactly one button per view (Save video); everywhere else it is a line, a tint or text.",
+        "section": "colors"
+      },
+      {
+        "name": "The Footage Is the Colour Rule",
+        "body": "Chromatic colour on the page comes from the videos. A tile without a thumbnail gets a single-hue tonal field derived from its link (hue = hash of the URL, saturation 38-42%, lightness 20-62%), never a multi-hue gradient and never grey.",
+        "section": "colors"
+      },
+      {
+        "name": "The Still Numbers Rule",
+        "body": "Every number that updates (percent, sizes, speed, ETA, axis, table cells) uses tabular figures so it never jitters.",
+        "section": "typography"
+      },
+      {
+        "name": "The Sentence Case Rule",
+        "body": "No uppercase labels, no letter-spaced kickers. Labels are plain sentence-case words.",
+        "section": "typography"
+      },
+      {
+        "name": "The Something-Behind-It Rule",
+        "body": "Glass appears only where content sits or scrolls behind it: the toolbar dock, tile lenses, menus, drop target. A surface on bare ground is not glass.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Quiet Form Rule",
+        "body": "Surfaces people read or fill in stay near-solid: the speed panel is a 4% ink tint with a hairline ring and no blur; the settings sheet is 94% ground with the glass edge only to stay in the world.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** give every job a face: its thumbnail, or the single-hue field from its link.",
+      "**Do** use glass (translucent fill, 24-30px blur, saturation 180%, lit edge, rim, ambient shadow) only over content that sits or scrolls behind it.",
+      "**Do** keep reading and form surfaces near-solid: the speed panel at a 4% ink tint, the settings sheet at 94% ground.",
+      "**Do** make advanced features findable where people look: a labelled Options button, an Advanced row that lists its contents, and a Fix button on failed tiles whose message names the Settings › Advanced field.",
+      "**Do** use capsules for every button and badge, and pair icons with a word.",
+      "**Do** set every changing number in tabular figures.",
+      "**Do** keep Save Blue as the only filled button in a view; use Signal Blue for lines, progress and focus."
+    ],
+    "donts": [
+      "**Don't** put glass on bare ground as a finish; a pane with nothing behind it is a flat card.",
+      "**Don't** show a job as a grey box or a thin bar in a list; progress lives in the lens fill.",
+      "**Don't** let unknown progress sit at 0%; shimmer it.",
+      "**Don't** use multi-hue gradients for fallback backdrops or decoration.",
+      "**Don't** hide power features behind unlabeled icons or menus that don't say what they contain.",
+      "**Don't** use uppercase or letter-spaced eyebrow labels above headings."
+    ]
+  }
+}

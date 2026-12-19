@@ -79,6 +79,13 @@ clipboard watching) under **More options**, and sign-in cookies, proxy, transfer
 and filename patterns under **Advanced**. **Check link** shows what a page actually
 offers, and clicking a row in that table pins that exact version.
 
+### Chrome capture extension
+
+The optional `extension/` directory contains a Manifest V3 extension that scans the
+active tab for the page URL, media elements, and visible `.m3u8`/`.mpd`/media requests.
+It opens the selected candidate in vidgrab and passes the page URL as its referer when
+needed. Load it from `chrome://extensions` with **Developer mode → Load unpacked**.
+
 The queue splits into what's saving now and what's finished, with live progress, speed and
 time remaining. Finished jobs get **Play** and **Show file**; failed and stopped ones get
 **Try again**, which resubmits the original URL and settings and resumes from the partial
@@ -170,12 +177,15 @@ Some CDNs check `Referer` — add `--referer <page url>`.
 
 ### Speed
 
-Defaults: 8 parallel fragments, 10MB ranged requests, 1MB socket buffer, and a 100KB/s
+Defaults: 16 parallel fragments, 10MB ranged requests, 1MB socket buffer, and a 100KB/s
 throttle floor that re-extracts a stalled stream instead of riding it out. `aria2c` is
-used automatically when installed.
+used automatically for plain files when installed; HLS/DASH stay on the native
+downloader. Each page is fetched once per download, and a **Check link** result is
+reused by the **Save** that follows (for up to 5 minutes). Metadata embedding is off by
+default, because yt-dlp does it as a second ffmpeg pass that rewrites the whole file.
 
 ```bash
-mise run get -- URL -n 16                  # more parallel fragments (HLS/DASH)
+mise run get -- URL -n 32                  # more parallel fragments (HLS/DASH)
 mise run get -- URL --downloader aria2c    # force aria2c (-x16 -s16 -k1M)
 mise run get -- URL --downloader native    # force yt-dlp's own downloader
 mise run get -- URL --chunk-size 0         # one long request instead of ranged
@@ -189,11 +199,10 @@ bottleneck and fragments were already parallel. aria2c wins on single-file progr
 downloads and hosts that throttle one long-lived connection; `-n 16` matters more on
 fragmented streams.
 
-**native is the default on purpose.** On a single-file download aria2c owns the whole
-transfer and yt-dlp emits no progress events, so the UI would sit at "downloading 0%"
-until the file landed. With aria2c selected, progress is polled off the growing file on
-disk instead, and if aria2c fails outright — some hosts ignore `Range` requests — the
-job retries once on the native downloader.
+On a single-file download aria2c owns the whole transfer and yt-dlp emits no progress
+events, so progress is polled off the growing file on disk instead. If aria2c fails
+outright — some hosts ignore `Range` requests — the job retries once on the native
+downloader. `--downloader native` brings back exact live progress.
 
 ### Resuming
 

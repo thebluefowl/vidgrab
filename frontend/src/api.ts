@@ -42,9 +42,14 @@ export const api = {
     call<{ ids: string[] }>('/api/download', payload(settings, urls)),
 
   cancel: (id: string) => call<{ ok: boolean }>('/api/cancel', { id }),
-  retry: (id: string) => call<{ id: string }>('/api/retry', { id }),
+  /** Retries with the current sign-in and proxy, which may have changed since. */
+  retry: (id: string, fixes: { cookies_from_browser?: string; proxy?: string } = {}) =>
+    call<{ id: string }>('/api/retry', { id, ...fixes }),
+  openPage: (id: string, browser: string) => call<{ ok: boolean; browser: string; ticket: string }>('/api/open-page', { id, browser }),
+  pairStart: (browser: string) => call<{ code: string; url: string; browser: string }>('/api/pair-start', { browser }),
   open: (id: string) => call<{ ok: boolean }>('/api/open', { id }),
   reveal: (id: string) => call<{ ok: boolean }>('/api/reveal', { id }),
+  remove: (id: string) => call<{ ok: boolean }>('/api/remove', { id }),
   clear: () => call<{ removed: number }>('/api/clear', {}),
 
   settings: () => call<AppSettings>('/api/settings'),

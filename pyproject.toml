@@ -16,7 +16,9 @@ classifiers = [
 ]
 requires-python = ">=3.10"
 dependencies = [
-    "yt-dlp>=2025.1.1",
+    # default: TLS/HTTP extras and native AES for encrypted HLS; curl-cffi: browser
+    # impersonation, which some sites now require.
+    "yt-dlp[default,curl-cffi]>=2025.1.1",
     # The desktop window. On macOS this pulls in pyobjc's Cocoa and WebKit
     # bindings; on Linux it uses GTK/QtWebEngine, on Windows WebView2.
     "pywebview>=5.0",

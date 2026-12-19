@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import tempfile
 from dataclasses import asdict, fields
 from typing import Any
@@ -19,6 +20,20 @@ STATE_DIR = os.path.expanduser(
     os.environ.get("VIDGRAB_STATE_DIR") or "~/.local/state/vidgrab"
 )
 QUEUE_FILE = os.path.join(STATE_DIR, "queue.json")
+
+def extension_token() -> str:
+    """The pairing secret for the browser extension, created once, kept 0600."""
+    path = os.path.join(STATE_DIR, "extension-token")
+    os.makedirs(STATE_DIR, exist_ok=True)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(secrets.token_urlsafe(32))
+    except FileExistsError:
+        pass
+    with open(path) as fh:
+        return fh.read().strip()
+
 
 UNFINISHED = ("queued", "probing", "downloading", "processing")
 
@@ -38,12 +53,14 @@ def save(manager: Manager, path: str | None = None) -> None:
             rows.append({
                 "url": job.url,
                 "title": job.title,
+                "thumbnail": job.thumbnail,
                 "status": job.status,
                 "percent": job.percent,
                 "filename": job.filename,
                 "error": job.error,
                 "started": job.started,
                 "finished": job.finished,
+                "tries": job.tries,
                 "opts": asdict(job.opts),
             })
         fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
@@ -79,12 +96,14 @@ def restore(manager: Manager, path: str | None = None, resume: bool = True) -> i
             continue
         job = Job(id=f"h{len(manager.order)}", url=row.get("url", ""), opts=opts)
         job.title = row.get("title") or job.url
+        job.thumbnail = row.get("thumbnail") or ""
         job.status = row.get("status") or "done"
         job.percent = row.get("percent") or 0.0
         job.filename = row.get("filename") or ""
         job.error = row.get("error") or ""
         job.started = row.get("started") or job.started
         job.finished = row.get("finished") or 0.0
+        job.tries = row.get("tries") or 1
         with manager._lock:  # noqa: SLF001 - same package, deliberate
             manager.jobs[job.id] = job
             manager.order.append(job.id)

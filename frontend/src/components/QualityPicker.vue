@@ -1,21 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import Icon from './Icon.vue'
+import { qualityLabel } from '../format'
 
-// The dial angle encodes the choice: swept left for small files, right for big
-// ones, so the control reads at a glance without opening it.
 const QUALITY = [
   {
     group: 'Video',
     items: [
-      { v: 'best', n: 'Best available', d: 'Highest quality this page offers', tick: 40 },
-      { v: '1080p', n: 'Full HD', d: '1080p', tick: 15 },
-      { v: '720p', n: 'HD', d: '720p — noticeably smaller file', tick: -15 },
-      { v: '480p', n: 'Standard', d: '480p', tick: -40 },
-      { v: 'smallest', n: 'Smallest file', d: 'Lowest quality, quickest save', tick: -65 },
+      { v: 'best', n: 'Best available', d: 'Highest quality this page offers' },
+      { v: '1080p', n: 'Full HD', d: '1080p' },
+      { v: '720p', n: 'HD', d: '720p — noticeably smaller file' },
+      { v: '480p', n: 'Standard', d: '480p' },
+      { v: 'smallest', n: 'Smallest file', d: 'Lowest quality, quickest save' },
     ],
   },
-  { group: 'Audio', items: [{ v: 'audio', n: 'Audio only', d: 'Save an MP3, no video', tick: 65 }] },
+  { group: 'Audio', items: [{ v: 'audio', n: 'Audio only', d: 'Save an MP3, no video' }] },
 ]
 const ALL = QUALITY.flatMap((g) => g.items)
 
@@ -43,9 +42,6 @@ const title = computed(() =>
       ? `Exact: ${props.pinnedLabel}`
       : `Exact version #${props.pinned}`
     : current.value.n,
-)
-const subtitle = computed(() =>
-  props.pinned ? 'Click the row again to undo' : current.value.d,
 )
 
 function choose(v: string) {
@@ -98,15 +94,12 @@ onUnmounted(() => document.removeEventListener('click', onDocClick))
       ref="trigger"
       type="button"
       aria-haspopup="true"
+      :aria-label="`Quality: ${title}`"
       :aria-expanded="open"
       @click="toggle"
     >
-      <span class="dial" aria-hidden="true" :style="{ '--tick': `${current.tick}deg` }" />
-      <span class="txt">
-        <b>{{ title }}</b>
-        <s>{{ subtitle }}</s>
-      </span>
-      <Icon class="caret" name="chevron-down" :size="15" />
+      <span class="txt" :title="pinned ? 'Pick the row again in the link check to undo' : current.d">Quality</span>
+      <span class="val">{{ pinned ? pinnedLabel || 'Exact' : qualityLabel(modelValue) }}</span>
     </button>
 
     <div ref="menu" class="menu" :class="{ open }" role="menu" aria-label="Quality">
