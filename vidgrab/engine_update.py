@@ -90,10 +90,10 @@ def active_source() -> str:
     return "environment"
 
 
-def latest_release(timeout: float = 20.0) -> tuple[str, str, str]:
-    """Ask PyPI for the newest yt-dlp. Returns (version, wheel_url, sha256)."""
+def latest_release(timeout: float = 20.0, url: str = PYPI_URL) -> tuple[str, str, str]:
+    """Ask PyPI for the newest yt-dlp (or the release at `url`). Returns (version, wheel_url, sha256)."""
     ctx = ssl.create_default_context()
-    req = urllib.request.Request(PYPI_URL, headers={"Accept": "application/json"})
+    req = urllib.request.Request(url, headers={"Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
         data = json.load(r)
 
@@ -105,7 +105,22 @@ def latest_release(timeout: float = 20.0) -> tuple[str, str, str]:
             if not digest:
                 raise RuntimeError("PyPI did not publish a checksum for that release")
             return version, f["url"], digest
-    raise RuntimeError(f"no portable wheel published for yt-dlp {version}")
+    raise RuntimeError(f"no portable wheel published for {data['info']['name']} {version}")
+
+
+def _ejs_version(tree: str) -> str:
+    """The yt-dlp-ejs release a yt-dlp tree was built against.
+
+    YouTube's links only unscramble with the matching helper; yt-dlp refuses any
+    other minor version and then finds no formats at all.
+    """
+    path = os.path.join(tree, "yt_dlp", "extractor", "youtube", "jsc", "_builtin", "vendor", "_info.py")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            m = re.search(r"^VERSION\s*=\s*['\"]([^'\"]+)['\"]", fh.read(), re.M)
+    except OSError:
+        return ""
+    return m.group(1) if m else ""
 
 
 def _download(url: str, sha256: str, timeout: float) -> bytes:
@@ -211,6 +226,15 @@ def update(timeout: float = 60.0) -> dict:
     if not os.path.isfile(staged):
         shutil.rmtree(staging, ignore_errors=True)
         raise RuntimeError("the downloaded engine was missing yt_dlp; nothing was changed")
+
+    # Stage the matching YouTube helper beside it, so it wins over an older one.
+    if ejs := _ejs_version(staging):
+        try:
+            _, ejs_url, ejs_digest = latest_release(timeout, f"https://pypi.org/pypi/yt-dlp-ejs/{ejs}/json")
+            _unpack(_download(ejs_url, ejs_digest, timeout), staging)
+        except Exception:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
 
     shutil.rmtree(previous, ignore_errors=True)
     if os.path.isdir(dest):

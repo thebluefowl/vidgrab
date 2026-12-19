@@ -204,3 +204,26 @@ def test_a_wheel_without_yt_dlp_leaves_the_old_engine_alone(tmp_path, monkeypatc
         eu.update()
     # The working engine survived a bad update.
     assert eu.installed_version() == "1.0.0"
+
+
+def test_update_also_stages_the_matching_youtube_helper(tmp_path, monkeypatch):
+    # yt-dlp refuses any other yt-dlp-ejs minor version and then finds no YouTube formats.
+    engine = tmp_path / "engine"
+    monkeypatch.setenv("VIDGRAB_ENGINE_DIR", str(engine))
+    vendor = "yt_dlp/extractor/youtube/jsc/_builtin/vendor/_info.py"
+    ytdlp = _wheel({"yt_dlp/__init__.py": "", "yt_dlp/version.py": "__version__ = '2030.1.1'",
+                    vendor: "VERSION = '0.9.0'\n"})
+    ejs = _wheel({"yt_dlp_ejs/__init__.py": "version = '0.9.0'"})
+    asked = []
+
+    def release(timeout=0, url=eu.PYPI_URL):
+        asked.append(url)
+        return ("x", "https://x/ejs.whl" if "ejs" in url else "https://x/y.whl", "ab" * 32)
+
+    monkeypatch.setattr(eu, "current_version", lambda: "2020.1.1")
+    monkeypatch.setattr(eu, "latest_release", release)
+    monkeypatch.setattr(eu, "_download", lambda url, sha, t: ejs if "ejs" in url else ytdlp)
+
+    assert eu.update()["updated"] is True
+    assert asked[-1] == "https://pypi.org/pypi/yt-dlp-ejs/0.9.0/json"
+    assert (engine / "yt_dlp_ejs" / "__init__.py").is_file()
