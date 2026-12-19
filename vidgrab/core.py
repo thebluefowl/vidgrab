@@ -8,6 +8,7 @@ detected and refused rather than half-downloaded.
 from __future__ import annotations
 
 import itertools
+import glob
 import hashlib
 import json
 import os
@@ -60,6 +61,24 @@ class Cancelled(Exception):
     pass
 
 
+def _widen_path() -> None:
+    """An app opened from Finder gets PATH=/usr/bin:/bin, which hides Homebrew's and
+    mise's ffmpeg, aria2c and node. Append the usual install places once."""
+    # shortcut: newest-named version per tool; upgrade if mise naming changes.
+    installs = os.path.expanduser("~/.local/share/mise/installs")
+    mise = []
+    for tool in ("ffmpeg", "node", "aria2", "deno", "bun"):
+        versions = sorted(glob.glob(os.path.join(installs, tool, "*", "bin")))
+        mise += [d for d in versions[-1:] if os.path.isdir(d)]
+    parts = [d for d in os.environ.get("PATH", "").split(os.pathsep) if d not in mise]
+    # mise's real installs go first: its shims, often on PATH, fail without a trusted config.
+    extra = [d for d in ("/opt/homebrew/bin", "/usr/local/bin") if os.path.isdir(d) and d not in parts]
+    os.environ["PATH"] = os.pathsep.join(mise + parts + extra)
+
+
+_widen_path()
+
+
 def have_ffmpeg() -> bool:
     return shutil.which("ffmpeg") is not None
 
@@ -85,6 +104,8 @@ def external_active(o: "Options") -> bool:
 
 def _base_opts(o: "Options") -> dict[str, Any]:
     opts: dict[str, Any] = {
+        # YouTube needs a JS runtime to unlock its formats; yt-dlp only tries deno unless told.
+        "js_runtimes": {"deno": {}, "node": {}, "bun": {}},
         "quiet": True,
         "no_warnings": True,
         "noprogress": True,
