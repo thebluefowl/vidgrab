@@ -763,7 +763,9 @@ def _largest_recent(path: str, since: float = 0.0) -> int:
                 except OSError:
                     continue
                 if e.is_file() and st.st_mtime >= since - 1:
-                    biggest = max(biggest, st.st_size)
+                    # aria2c writes its pieces at scattered offsets, so the apparent size
+                    # runs far ahead of the data; allocated blocks count what is there.
+                    biggest = max(biggest, min(st.st_size, st.st_blocks * 512))
     except OSError:
         return 0
     return biggest

@@ -312,3 +312,14 @@ def test_direct_link_gets_page_title_and_short_id():
     info = {"direct": True, "id": "remote_control.php?file=" + "x" * 300, "title": "remote_control"}
     core._name_direct(info, "Kitchen | Site")
     assert info["title"] == "Kitchen | Site" and len(info["id"]) == 10
+
+
+def test_largest_recent_counts_written_bytes_not_sparse_size(tmp_path):
+    # aria2c writes far into the file first; the apparent size then overstates progress.
+    from vidgrab.core import _largest_recent
+    f = tmp_path / "x.mp4.part"
+    with open(f, "wb") as fh:
+        fh.write(b"a" * 4096)
+        fh.seek(500 << 20)
+        fh.write(b"b")
+    assert _largest_recent(str(tmp_path)) < 1 << 20
