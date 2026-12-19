@@ -310,15 +310,17 @@ except (ImportError, AttributeError):  # private in yt-dlp; fall back to the com
     _SAFE_EXTS = frozenset({"mp4", "m4a", "webm", "mkv", "mov", "flv", "ts", "mp3", "ogg", "m3u8", "mpd"})
 
 
-def _name_direct(info: dict, title: str) -> None:
-    """A bare file link has no real title or id: yt-dlp uses the URL's last path
-    part, query string and all, which can exceed the 255-byte filename limit.
-    Use the page title the extension sent and a short id from the URL."""
-    if title and title != info.get("webpage_url"):
+def _name_direct(info: dict, title: str, url: str = "") -> None:
+    """A bare file or stream link has no real title or id: yt-dlp uses the URL's last
+    path part ("master", "index", or a 300-char query string). Use the page title the
+    extension sent and a short id from the URL, so two streams never share a file name
+    (yt-dlp would call the second one "already downloaded" and save nothing)."""
+    if title and title != info.get("webpage_url") and title != url:
         info["title"] = title
     vid = str(info.get("id") or "")
-    if len(vid) > 40 or "?" in vid:
-        info["id"] = hashlib.sha1(vid.encode()).hexdigest()[:10]
+    if url or len(vid) > 40 or "?" in vid:
+        key = url.split("?", 1)[0] if url else vid
+        info["id"] = hashlib.sha1(key.encode()).hexdigest()[:10]
 
 
 def _fix_script_ext(info: dict) -> None:
@@ -679,8 +681,8 @@ class Manager:
                 info = _cached_or_extract(job.url, job.opts)
                 if info.get("_type") != "playlist":
                     assert_no_drm(info)
-                if info.get("direct"):
-                    _name_direct(info, job.title)
+                if info.get("direct") or info.get("extractor_key") == "Generic":
+                    _name_direct(info, job.title, job.url)
                 job.title = info.get("title") or job.url
                 job.thumbnail = info.get("thumbnail") or ""
                 job.status = "downloading"

@@ -340,3 +340,15 @@ def test_stop_kills_the_external_downloader_at_once():
         core._WORKER.job = None
     assert m.cancel("j")
     assert p.wait(timeout=5) != 0
+
+
+def test_two_streams_named_master_get_different_files():
+    from vidgrab import core
+    a = {"id": "master", "title": "master", "extractor_key": "Generic"}
+    b = dict(a)
+    core._name_direct(a, "master", "https://cdn.x/videos/1/master.m3u8?hash=a")
+    core._name_direct(b, "master", "https://cdn.x/videos/2/master.m3u8?hash=b")
+    assert a["id"] != b["id"]
+    c = dict(a, id="master")
+    core._name_direct(c, "", "https://cdn.x/videos/1/master.m3u8?hash=other-token")
+    assert c["id"] == a["id"], "same video, new token: same file, so a resume still works"
