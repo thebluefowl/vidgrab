@@ -10,6 +10,21 @@ you have the right to download.
 
 ## Install
 
+### From a release (Apple Silicon, macOS 15+)
+
+1. Download `vidgrab-<version>-arm64.zip` from the releases page, unzip it, and move
+   `vidgrab.app` to Applications.
+2. The app isn't notarized, so the first time, right-click it and choose **Open**, then
+   **Open** again. (Or: System Settings → Privacy & Security → Open Anyway.)
+3. `brew install ffmpeg deno` — ffmpeg merges video and audio, deno unlocks YouTube.
+   `brew install aria2` is optional, for faster plain-file downloads.
+
+The app carries its own Python and engine; nothing else is needed.
+
+To build that zip: `UV=$(which uv) ./macos/release.sh` (needs `uv python install 3.12`).
+
+### From source
+
 ```bash
 git clone git@github.com:thebluefowl/vidgrab.git && cd vidgrab
 ./install.sh
@@ -289,8 +304,14 @@ Windows. Override with `VIDGRAB_ENGINE_DIR`.
 
 ## Licence
 
-MIT — see [LICENSE](LICENSE).
+The source code is MIT — see [LICENSE](LICENSE).
 
 vidgrab is a front end for [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and
 drives [ffmpeg](https://ffmpeg.org/) and optionally [aria2](https://aria2.github.io/),
 which are separately licensed and not distributed with it.
+
+The release app bundles Python and yt-dlp's dependencies, including mutagen
+(GPL-2.0-or-later) and Apache-2.0 code, so the app as distributed is a combined work
+under GPL-3.0-or-later. Every bundled component's licence is in
+`vidgrab.app/Contents/Resources/THIRD-PARTY-NOTICES.txt`; `macos/release.sh` builds it
+from the packages themselves and `packaging/licenses/`.

@@ -24,6 +24,10 @@ final class EngineHost: @unchecked Sendable {
     static func pythonPath() -> String? {
         let env = ProcessInfo.processInfo.environment
         if let p = env["VIDGRAB_PYTHON"], !p.isEmpty { return p }
+        // A release carries its own Python with the engine installed (macos/release.sh).
+        if let res = Bundle.main.resourcePath, FileManager.default.isExecutableFile(atPath: res + "/python/bin/python3") {
+            return res + "/python/bin/python3"
+        }
         if let r = repoDir() { return r + "/.venv/bin/python" }
         return nil
     }
@@ -33,12 +37,12 @@ final class EngineHost: @unchecked Sendable {
         let api = API(port: Self.port)
         if await api.ping() { return nil }
         guard let py = Self.pythonPath(), FileManager.default.isExecutableFile(atPath: py) else {
-            return "Can't find Python for the engine. Set VIDGRAB_PYTHON or VIDGRAB_REPO."
+            return "Can't find the engine. Reinstall vidgrab, or set VIDGRAB_PYTHON or VIDGRAB_REPO."
         }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: py)
         p.arguments = ["-m", "vidgrab", "serve", "--port", String(Self.port)]
-        if let r = Self.repoDir() { p.currentDirectoryURL = URL(fileURLWithPath: r) }
+        p.currentDirectoryURL = URL(fileURLWithPath: Self.repoDir() ?? NSHomeDirectory())
         let log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/vidgrab-engine.log")
         FileManager.default.createFile(atPath: log.path, contents: nil)
         if let h = try? FileHandle(forWritingTo: log) { p.standardOutput = h; p.standardError = h }

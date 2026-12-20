@@ -1,5 +1,6 @@
 #!/bin/bash
 # Builds macos/build/vidgrab.app (ad-hoc signed). Nothing is installed anywhere.
+# It runs the engine from this checkout's .venv; release.sh makes a standalone copy.
 set -euo pipefail
 cd "$(dirname "$0")"
 REPO="$(cd .. && pwd)"
@@ -41,7 +42,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
-  <key>VidgrabRepo</key><string>$REPO</string>
+$( [ -z "${RELEASE:-}" ] && echo "  <key>VidgrabRepo</key><string>$REPO</string>" )
 </dict></plist>
 PLIST
 
