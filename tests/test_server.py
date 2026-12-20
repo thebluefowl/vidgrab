@@ -97,15 +97,11 @@ def test_a_rejected_folder_is_not_persisted(running_server, tmp_path):
     assert _request(url, "api/settings")[1]["out_dir"] == ""
 
 
-def test_static_serving_refuses_traversal(running_server):
+def test_no_files_are_served(running_server):
+    # The web UI is gone; only the API and the pairing page answer.
     _, url, _ = running_server()
+    assert _request(url, "index.html")[0] == 404
     assert _request(url, "../../../etc/passwd")[0] == 404
-
-
-def test_focus_answers_even_without_a_window(running_server):
-    _, url, _ = running_server()
-    code, body = _request(url, "api/focus", {})
-    assert code == 200 and body["focused"] is False
 
 
 def test_a_second_engine_is_refused(running_server):
@@ -250,6 +246,7 @@ def test_enqueue_with_token_writes_private_cookies_and_cleans_up(running_server,
     assert os.path.exists(path)  # kept so retry keeps working
     assert _request(url, "api/remove", {"id": body["id"]})[0] == 200
     assert not os.path.exists(path)
+
 
 
 def test_open_page_falls_back_to_an_installed_browser(running_server, monkeypatch):

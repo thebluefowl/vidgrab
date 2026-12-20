@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import os
+import subprocess
 import sys
 import time
 
@@ -144,17 +146,10 @@ def _override(flag: bool, value: bool) -> bool | None:
     return value if flag else None
 
 
-def cmd_ui(a: argparse.Namespace) -> int:
-    from .server import serve
-    serve(a.host, a.port, not a.no_browser,
-          resume=_override(a.no_resume, False), watch=_override(a.watch, True))
-    return 0
-
-
 def cmd_serve(a: argparse.Namespace) -> int:
     """The engine alone: native front ends talk to it over HTTP."""
     from .server import serve
-    serve(a.host, a.port, False, resume=_override(a.no_resume, False), watch=_override(a.watch, True))
+    serve(a.host, a.port, resume=_override(a.no_resume, False), watch=_override(a.watch, True))
     return 0
 
 
@@ -176,10 +171,30 @@ def cmd_update_engine(a: argparse.Namespace) -> int:
     return 0
 
 
+def _is_swift_app(path: str) -> bool:
+    """The SwiftUI app, not an older pywebview build left in /Applications."""
+    import plistlib
+    try:
+        with open(os.path.join(path, "Contents", "Info.plist"), "rb") as fh:
+            return plistlib.load(fh).get("CFBundleIdentifier") == "app.vidgrab.mac"
+    except (OSError, ValueError):
+        return False
+
+
 def cmd_app(a: argparse.Namespace) -> int:
-    from .desktop import run
-    return run(resume=_override(a.no_resume, False), watch=_override(a.watch, True),
-               debug=a.debug)
+    """Open the macOS app, building it from macos/ the first time."""
+    if sys.platform != "darwin":
+        print("The app is macOS only; use `vidgrab serve` with the browser extension, or `vidgrab get`.",
+              file=sys.stderr)
+        return 1
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    built = os.path.join(repo, "macos", "build", "vidgrab.app")
+    app = next((p for p in ("/Applications/vidgrab.app", built) if _is_swift_app(p)), "")
+    if not app:
+        if subprocess.run([os.path.join(repo, "macos", "build.sh")]).returncode != 0:
+            return 1
+        app = built
+    return subprocess.run(["open", app]).returncode
 
 
 def cmd_watch(a: argparse.Namespace) -> int:
@@ -228,10 +243,6 @@ def main(argv: list[str] | None = None) -> int:
     # macOS hands a process serial number to bundled apps launched from Finder,
     # which argparse would reject.
     argv = [x for x in argv if not x.startswith("-psn_")]
-    # Double-clicking the .app runs the same binary with no arguments, and the
-    # only sensible thing to do then is open the window.
-    if not argv and getattr(sys, "frozen", False):
-        argv = ["app"]
 
     ap = argparse.ArgumentParser(
         prog="vidgrab",
@@ -251,21 +262,8 @@ def main(argv: list[str] | None = None) -> int:
     _add_common(f)
     f.set_defaults(func=cmd_formats)
 
-    d = sub.add_parser("app", help="open the desktop window (default when double-clicked)")
-    d.add_argument("--no-resume", action="store_true",
-                   help="do not re-queue unfinished jobs from the saved queue")
-    d.add_argument("--watch", action="store_true", help="watch the clipboard on startup")
-    d.add_argument("--debug", action="store_true", help="open the web inspector")
+    d = sub.add_parser("app", help="open the macOS app")
     d.set_defaults(func=cmd_app)
-
-    u = sub.add_parser("ui", help="start the local web UI in a browser")
-    u.add_argument("--host", default="127.0.0.1")
-    u.add_argument("-p", "--port", type=int, default=8719)
-    u.add_argument("--no-browser", action="store_true")
-    u.add_argument("--no-resume", action="store_true",
-                   help="do not re-queue unfinished jobs from the saved queue")
-    u.add_argument("--watch", action="store_true", help="watch the clipboard on startup")
-    u.set_defaults(func=cmd_ui)
 
     sv = sub.add_parser("serve", help="run the engine headless (no window, no browser)")
     sv.add_argument("--host", default="127.0.0.1")
@@ -282,7 +280,7 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser(
         "update-engine",
-        help="update yt-dlp itself (works inside the bundled app, where pip is absent)",
+        help="update yt-dlp and its YouTube helper (no pip needed)",
     ).set_defaults(func=cmd_update_engine)
 
     sub.add_parser("doctor", help="show engine versions and paths").set_defaults(

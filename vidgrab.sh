@@ -16,4 +16,4 @@ if [ "${1:-}" = "update" ]; then
   exit 0
 fi
 
-exec "$venv/bin/python" -m vidgrab "${@:-ui}"
+exec "$venv/bin/python" -m vidgrab "${@:-app}"

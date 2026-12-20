@@ -4,11 +4,10 @@
 
 ## Platform
 
-web
+macos
 
-The main surface is the macOS desktop app: a pywebview window (about 880×820,
-transparent inset title bar with traffic lights) around the same page the browser
-UI serves at `http://127.0.0.1:8719`. The browser tab is secondary but must work.
+The only surface is the native macOS app: SwiftUI, in `macos/`, with a hidden title
+bar and the traffic lights in the toolbar. The web UI was removed (2026-12-20).
 Mac only: no iOS app is planned (decided 2026-12-19).
 
 ## Users
@@ -27,7 +26,7 @@ reason when it can't.
 ## Positioning
 
 A local, private front end to yt-dlp: no account, no cloud, nothing leaves the
-machine. One engine behind a desktop window, a browser UI, a CLI and a Chrome
+machine. One engine behind the macOS app, a CLI and a browser
 capture extension. It refuses DRM-protected streams before writing anything.
 
 ## Operating Context
@@ -49,8 +48,8 @@ capture extension. It refuses DRM-protected streams before writing anything.
 - App settings: theme (auto/light/dark), default folder, default quality,
   notifications, clipboard watching, concurrent downloads, resume on launch,
   engine (yt-dlp) update.
-- The UI talks only to the local JSON API in `frontend/src/api.ts`; it polls the job
-  list about every 700ms. The native folder picker exists only in the desktop window.
+- The app talks only to the engine's local JSON API (`macos/Sources/Vidgrab/API.swift`);
+  it polls the job list about every 700ms.
 - ffmpeg may be missing (quality is then limited); aria2c is optional.
 
 ## Brand Commitments

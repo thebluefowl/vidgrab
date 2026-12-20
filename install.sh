@@ -70,12 +70,8 @@ if ! has aria2c; then
 fi
 
 # ---------------------------------------------------------------- python deps
-say "creating .venv and installing yt-dlp and the window toolkit"
+say "creating .venv and installing yt-dlp"
 "$MISE" run install
-
-# ---------------------------------------------------------------- ui
-say "building the UI"
-"$MISE" run ui:build
 
 say "checking engine"
 "$MISE" run doctor || die "engine check failed"
@@ -84,10 +80,9 @@ cat <<EOF
 
 Ready.
 
-  mise run app                   the desktop window
-  ./run.sh                       the browser UI
+  mise run app                   the macOS app (built on first run)
   mise run get -- <URL>          command line
-  mise run bundle                build dist/vidgrab.app (macOS)
+  mise run bundle                build macos/build/vidgrab.app
   mise run update                refresh yt-dlp extractors
 
 EOF

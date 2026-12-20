@@ -1,11 +1,10 @@
-"""Local web UI. Stdlib HTTP server, no framework, binds to 127.0.0.1 only."""
+"""The engine's HTTP API for the macOS app and the extension. Stdlib, binds to 127.0.0.1 only."""
 
 from __future__ import annotations
 
 import dataclasses
 import functools
 import json
-import mimetypes
 import hmac
 import os
 import secrets
@@ -23,22 +22,8 @@ from . import clipboard, core, notify, settings as prefs, singleton, state
 # Held for the life of the process; the OS releases it if we die badly.
 LOCK = singleton.InstanceLock(os.path.join(state.STATE_DIR, "instance.lock"))
 
-# Set by desktop.py so a second launch can raise the window that already exists
-# rather than opening a rival one.
-FOCUS_HOOK = None
 
 
-def _web_dir() -> str:
-    # PyInstaller unpacks bundled data into a temporary tree and points
-    # sys._MEIPASS at it; outside a bundle the pages sit next to the package.
-    base = getattr(sys, "_MEIPASS", None)
-    if base:
-        return os.path.join(base, "web")
-    # Inside the package, so `pipx install .` ships the UI along with the code.
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
-
-
-WEB_DIR = _web_dir()
 
 NOTIFY = True  # toggled from the UI, persisted in settings.json
 
@@ -366,8 +351,6 @@ class Handler(BaseHTTPRequestHandler):
                                    "extension_dir": ext if os.path.isdir(ext) else ""})
             if path == "/pair":
                 return self._send(200, PAIR_PAGE, "text/html; charset=utf-8")
-            if not path.startswith("/api/"):
-                return self._static(path)
             if path == "/api/jobs":
                 return self._json({"jobs": MANAGER.list()})
             if path == "/api/engine":
@@ -470,13 +453,6 @@ class Handler(BaseHTTPRequestHandler):
                     WATCHER.start() if body["enabled"] else WATCHER.stop()
                 return self._json({"watching": WATCHER.enabled, "notify": NOTIFY,
                                    "clipboard": clipboard.available()})
-            if path == "/api/focus":
-                # A second launch asks the running instance to come forward
-                # instead of starting a rival engine.
-                if FOCUS_HOOK:
-                    FOCUS_HOOK()
-                    return self._json({"focused": True})
-                return self._json({"focused": False})
             if path == "/api/settings":
                 return self._json(_apply_settings({**SETTINGS, **body}, persist=True))
             if path == "/api/update-engine":
@@ -527,35 +503,6 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:  # noqa: BLE001
             return self._json({"error": core._clean(str(e)) or type(e).__name__}, 500)
         self._json({"error": "not found"}, 404)
-
-    def _static(self, path: str) -> None:
-        """Serve the built UI: index.html plus whatever Vite emitted alongside it."""
-        rel = path.lstrip("/") or "index.html"
-        full = os.path.normpath(os.path.join(WEB_DIR, rel))
-        # normpath collapses "..", so this catches any attempt to walk out of the
-        # web root before the file is ever opened.
-        if full != WEB_DIR and not full.startswith(WEB_DIR + os.sep):
-            return self._json({"error": "not found"}, 404)
-        if os.path.isdir(full):
-            full = os.path.join(full, "index.html")
-        if not os.path.isfile(full):
-            if rel == "index.html":
-                return self._send(
-                    503,
-                    b"The UI has not been built yet. Run: mise run ui:build",
-                    "text/plain; charset=utf-8",
-                )
-            return self._json({"error": "not found"}, 404)
-
-        ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
-        if ctype.startswith("text/") or ctype in (
-            "application/javascript",
-            "application/json",
-            "image/svg+xml",
-        ):
-            ctype += "; charset=utf-8"
-        with open(full, "rb") as fh:
-            self._send(200, fh.read(), ctype)
 
 
 def _launch(argv: list[str], fallback: str) -> None:
@@ -676,7 +623,7 @@ def banner(url: str, requeued: int, watch: bool | None = None) -> str:
     if watch is None:
         watch = WATCHER.enabled
     lines = [
-        f"vidgrab ui  {url}",
+        f"vidgrab     {url}",
         f"engine      yt-dlp {core.engine_info()['yt_dlp']}"
         + ("" if core.have_ffmpeg() else "   [!] ffmpeg missing: merging/audio-convert disabled"),
     ]
@@ -688,20 +635,16 @@ def banner(url: str, requeued: int, watch: bool | None = None) -> str:
     return "\n".join(lines)
 
 
-def serve(host: str = "127.0.0.1", port: int = 8719, open_browser: bool = True,
+def serve(host: str = "127.0.0.1", port: int = 8719,
           resume: bool | None = None, watch: bool | None = None) -> None:
     try:
         httpd, url, requeued = start(host, port, resume=resume, watch=watch)
     except singleton.AlreadyRunning as e:
         print(f"vidgrab is already running at {e.url or 'an unknown port'}", flush=True)
-        if open_browser and e.url:
-            webbrowser.open(e.url)
         return
     # flush: when stdout is a log file it is block-buffered, and a SIGTERM would
     # otherwise discard everything printed at startup.
     print(banner(url, requeued) + "\nctrl-c to stop", flush=True)
-    if open_browser:
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:
         while True:
             time.sleep(0.5)
