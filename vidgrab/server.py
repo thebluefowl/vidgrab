@@ -17,7 +17,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-from . import clipboard, core, notify, settings as prefs, singleton, state
+from . import clipboard, core, notify, settings as prefs, singleton, state, tools
 
 # Held for the life of the process; the OS releases it if we die badly.
 LOCK = singleton.InstanceLock(os.path.join(state.STATE_DIR, "instance.lock"))
@@ -370,6 +370,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(info)
             if path == "/api/settings":
                 return self._json(_settings_view())
+            if path == "/api/tools":
+                return self._json(tools.status())
             if path == "/api/leftovers":
                 found = core.leftovers(prefs.out_dir(SETTINGS), keep=core.resumable(list(MANAGER.jobs.values())))
                 return self._json({"count": len(found), "bytes": sum(b for _, b in found)})
@@ -460,6 +462,10 @@ class Handler(BaseHTTPRequestHandler):
                                    "clipboard": clipboard.available()})
             if path == "/api/settings":
                 return self._json(_apply_settings({**SETTINGS, **body}, persist=True))
+            if path == "/api/install-tools":
+                # Up to ~100 MB, so it runs in the background; the app polls /api/tools.
+                threading.Thread(target=tools.install, daemon=True).start()
+                return self._json(tools.status())
             if path == "/api/update-engine":
                 # Reaches the network and can take a few seconds; the UI says so
                 # while it runs. ThreadingHTTPServer keeps the rest responsive.

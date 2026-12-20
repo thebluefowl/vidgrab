@@ -74,6 +74,11 @@ def _widen_path() -> None:
     parts = [d for d in os.environ.get("PATH", "").split(os.pathsep) if d not in mise]
     # mise's real installs go first: its shims, often on PATH, fail without a trusted config.
     extra = [d for d in ("/opt/homebrew/bin", "/usr/local/bin") if os.path.isdir(d) and d not in parts]
+    # Last: ffmpeg/deno the app fetched itself (tools.py), only where the user has none.
+    from .tools import tools_dir
+
+    if tools_dir() not in parts:
+        extra.append(tools_dir())
     os.environ["PATH"] = os.pathsep.join(mise + parts + extra)
 
 
