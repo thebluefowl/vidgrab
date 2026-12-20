@@ -1,8 +1,8 @@
 #!/bin/bash
 # Builds a standalone vidgrab.app (Apple Silicon) with its own Python and engine,
-# ad-hoc signed, zipped as macos/build/vidgrab-<version>-arm64.zip.
+# ad-hoc signed, packed as macos/build/vidgrab-<version>-arm64.dmg.
 # Needs uv and a uv-managed CPython 3.12 (`uv python install 3.12`).
-# ffmpeg (merging) and deno (YouTube) are not bundled: Homebrew provides them.
+# ffmpeg (merging) and deno (YouTube) are not bundled: the app downloads them on first launch.
 set -euo pipefail
 cd "$(dirname "$0")"
 REPO="$(cd .. && pwd)"
@@ -52,6 +52,9 @@ grep -q "mutagen" "$N" && grep -q "GNU GENERAL PUBLIC LICENSE" "$N"
 
 codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP"
-ZIP="build/vidgrab-$VERSION-arm64.zip"
-rm -f "$ZIP" && ditto -c -k --keepParent "$APP" "$ZIP"
-echo "built $PWD/$ZIP ($(du -h "$ZIP" | cut -f1))"
+DMG="build/vidgrab-$VERSION-arm64.dmg"
+STAGE=$(mktemp -d)
+ditto "$APP" "$STAGE/vidgrab.app" && ln -s /Applications "$STAGE/Applications"
+rm -f "$DMG" && hdiutil create -quiet -volname vidgrab -srcfolder "$STAGE" -format UDZO -ov "$DMG"
+rm -rf "$STAGE"
+echo "built $PWD/$DMG ($(du -h "$DMG" | cut -f1))"

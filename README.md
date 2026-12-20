@@ -14,16 +14,19 @@ you have the right to download.
 
 ### From a release (Apple Silicon, macOS 15+)
 
-1. Download `vidgrab-<version>-arm64.zip` from the releases page, unzip it, and move
-   `vidgrab.app` to Applications.
-2. The app isn't notarized, so the first time, right-click it and choose **Open**, then
-   **Open** again. (Or: System Settings → Privacy & Security → Open Anyway.)
-3. `brew install ffmpeg deno` — ffmpeg merges video and audio, deno unlocks YouTube.
+1. Download `vidgrab-<version>-arm64.dmg` from the releases page, open it, and drag
+   **vidgrab** onto **Applications**.
+2. The app isn't notarized, so the first open is blocked. Go to System Settings →
+   Privacy & Security, click **Open Anyway** next to vidgrab, and confirm. Once only.
+3. A setup screen offers to download ffmpeg (joins video and audio for full quality)
+   and deno (unlocks YouTube), about 97 MB once. They go into
+   `~/Library/Application Support/vidgrab/bin`, each checked against a pinned SHA-256.
+   Copies you already have (Homebrew, etc.) are used instead, and the screen is skipped.
    `brew install aria2` is optional, for faster plain-file downloads.
 
 The app carries its own Python and engine; nothing else is needed.
 
-To build that zip: `UV=$(which uv) ./macos/release.sh` (needs `uv python install 3.12`).
+To build that disk image: `UV=$(which uv) ./macos/release.sh` (needs `uv python install 3.12`).
 
 ### From source
 
