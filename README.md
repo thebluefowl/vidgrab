@@ -238,13 +238,12 @@ earlier version of the fixture looked right and did nothing — `state.save` bou
 its path as a default argument at import time, so the suite was quietly reading
 and writing the real queue.
 
-CI runs the suite on macOS, Linux and Windows. That matrix is the only place the
-platform-specific code — the instance lock, the engine directory, the clipboard
-readers — gets exercised on anything but the developer's own machine.
+CI runs the suite on macOS and Linux, and builds the macOS app.
 
 ### Other platforms
 
-The engine and CLI run on macOS, Linux and Windows; the app is macOS only. Elsewhere,
+The engine and CLI run on macOS and Linux; the app is macOS only. Windows is
+untested. Elsewhere,
 use `vidgrab get`, or `vidgrab serve` with the browser extension.
 
 Install as a real command instead of the shell wrapper:
