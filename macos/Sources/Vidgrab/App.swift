@@ -26,8 +26,8 @@ struct VidgrabApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Save") { store.submit() }.keyboardShortcut("s")
                 Button("Options") { if !store.showSettings { store.showOptions.toggle() } }.keyboardShortcut("e")
-                Button("Try Again") { if let j = store.selected, j.isBad { store.retry(j) } }.keyboardShortcut("r")
-                Button("Fix") { if let j = store.selected, j.status == "error" { store.fix(j) } }.keyboardShortcut("k")
+                Button("Try Again") { if let j = store.selected, j.isBad { store.retry(j) } }.keyboardShortcut("r").disabled(store.selected?.isBad != true)
+                Button("Fix") { if let j = store.selected, j.status == "error" { store.fix(j) } }.keyboardShortcut("k").disabled(store.selected?.status != "error")
                 Button("Back") { store.back() }.keyboardShortcut("[").disabled(!store.showSettings)
             }
             CommandGroup(replacing: .appSettings) {

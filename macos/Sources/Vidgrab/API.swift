@@ -58,6 +58,8 @@ struct API: Sendable {
         return try await decode(AppSettings.self, "api/settings", obj)
     }
     func engine() async throws -> EngineInfo { try await decode(EngineInfo.self, "api/engine") }
+    func tools() async throws -> ToolsStatus { try await decode(ToolsStatus.self, "api/tools") }
+    func installTools() async throws -> ToolsStatus { try await decode(ToolsStatus.self, "api/install-tools", [:]) }
     func download(_ o: DownloadOptions, urls: [String]) async throws { try await fire("api/download", o.payload(urls: urls)) }
     func cancel(_ id: String) async throws { try await fire("api/cancel", ["id": id]) }
     func retry(_ id: String, browser: String, proxy: String) async throws {

@@ -15,6 +15,10 @@ final class Store {
     var connected = true
     var starting = true
     var alert = ""
+    var tools = ToolsStatus()
+    var setupSkipped = UserDefaults.standard.bool(forKey: "setupSkipped")
+    var needsSetup: Bool { !tools.missing.isEmpty && !setupSkipped }
+    func skipSetup() { setupSkipped = true; UserDefaults.standard.set(true, forKey: "setupSkipped") }
     var opened: Set<String> = []  // failed jobs whose page we opened in the browser
     // UI state
     var selectedId = ""
@@ -58,7 +62,20 @@ final class Store {
         starting = false
         await loadSettings()
         if let e = try? await api.engine() { engineLine = e.line; engineVersion = e.engine?.version ?? e.yt_dlp ?? "" }
+        if let t = try? await api.tools() { tools = t }
         startPolling()
+    }
+
+    /// Fetch ffmpeg/deno, then follow progress until the engine is done.
+    func installTools() {
+        Task {
+            do { tools = try await api.installTools() } catch { alert = error.localizedDescription; return }
+            while tools.installing {
+                try? await Task.sleep(for: .milliseconds(400))
+                if let t = try? await api.tools() { tools = t }
+            }
+            if let e = try? await api.engine() { engineLine = e.line }
+        }
     }
 
     private func startPolling() {
@@ -148,6 +165,7 @@ final class Store {
     }
 
     func cancel(_ j: Job) { run { try await self.api.cancel(j.id) } }
+    func clearFinished() { run { try await self.api.clear() } }
     func stopAll() { for j in liveJobs { cancel(j) } }
     func remove(_ j: Job) {
         let i = list.firstIndex { $0.id == j.id }
@@ -169,6 +187,7 @@ final class Store {
     var browserName: String { download.cookies_from_browser.isEmpty ? (settings.browsers.first ?? "chrome") : download.cookies_from_browser }
     func fix(_ j: Job) {
         let f = failure(j.error)
+        guard f.fix != .none else { return }  // ⌘K reaches here for any failed job
         if f.fix == .cookies {
             run {
                 let used = try await self.api.openPage(j.id, browser: self.browserName)

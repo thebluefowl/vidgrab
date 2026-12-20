@@ -9,12 +9,13 @@ struct RootView: View {
         ZStack(alignment: .top) {
             Theme.bg
             Grain()
-            VStack(spacing: 0) {
+            if store.needsSetup { SetupView() } else { VStack(spacing: 0) {
                 BarView()
-                Rectangle().fill(Theme.line).frame(height: 1)
+                Hairline()
                 if !store.alert.isEmpty { AlertBar() }
+                if !store.tools.missing.isEmpty && !store.showSettings { ToolsBar() }
                 if store.showSettings { SettingsView() } else { MainView() }
-            }
+            } }
             if dropping { DropOverlay() }
         }
         .ignoresSafeArea()
@@ -39,14 +40,101 @@ struct AlertBar: View {
     @Environment(Store.self) private var store
     var body: some View {
         HStack(alignment: .top) {
-            Text(store.alert).font(.system(size: 14)).padding(.top, 3).frame(maxWidth: .infinity, alignment: .leading)
+            Text(store.alert).font(Theme.body).textSelection(.enabled).padding(.top, 7).frame(maxWidth: .infinity, alignment: .leading)
             Button { store.alert = "" } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)) }
-                .buttonStyle(.plain).frame(width: 28, height: 28).foregroundStyle(Theme.dim)
+                .buttonStyle(IconStyle()).accessibilityLabel("Dismiss").help("Dismiss")
         }
-        .padding(.leading, 16).padding(.trailing, 10).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.badBg))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.bad.opacity(0.4)))
-        .padding(.horizontal, 12).padding(.top, 8)
+        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 4)
+        .card(fill: Theme.badBg, stroke: Theme.bad.opacity(0.4))
+        .padding(.horizontal, Theme.gutter).padding(.top, 8)
+    }
+}
+
+/// Offers to fetch ffmpeg/deno when this Mac has none, so nobody needs Homebrew.
+struct ToolsBar: View {
+    @Environment(Store.self) private var store
+    private var t: ToolsStatus { store.tools }
+    private var what: String {
+        let ff = t.missing.contains("ffmpeg"), js = t.missing.contains("deno")
+        return ff && js ? "Full quality and YouTube need ffmpeg and deno."
+            : ff ? "Full quality needs ffmpeg to join video and audio." : "YouTube needs deno."
+    }
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t.installing ? "Downloading… \(t.total > 0 ? t.done * 100 / t.total : 0)%" : what).font(Theme.body)
+                Text(t.error.isEmpty ? "One-time download, \(ByteCountFormatter.string(fromByteCount: Int64(t.total > 0 ? t.total : t.bytes), countStyle: .file))." : "Download failed: \(t.error)")
+                    .font(Theme.caption).foregroundStyle(t.error.isEmpty ? Theme.faint : Theme.bad)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            if t.installing {
+                ProgressLine(value: Double(t.done) / Double(max(t.total, 1))).frame(width: 120)
+            } else {
+                Button(t.error.isEmpty ? "Download" : "Try again") { store.installTools() }.buttonStyle(PillStyle())
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .card()
+        .padding(.horizontal, Theme.gutter).padding(.top, 8)
+    }
+}
+
+/// First launch: fetch ffmpeg/deno before the app proper, so downloads work right away.
+struct SetupView: View {
+    @Environment(Store.self) private var store
+    private var t: ToolsStatus { store.tools }
+    private func mb(_ n: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file) }
+    private var size: String { mb(t.total > 0 ? t.total : t.bytes) }
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72)
+            Text("One more step").font(Theme.headline.weight(.semibold)).padding(.top, 14)
+            Text("vidgrab needs ffmpeg and deno to download most videos.")
+                .font(Theme.body).foregroundStyle(Theme.dim).padding(.top, 6)
+
+            VStack(spacing: 0) {
+                if t.missing.contains("ffmpeg") { row("film", "ffmpeg", "Merges video and audio into one file") }
+                if t.missing.contains("ffmpeg") && t.missing.contains("deno") { Hairline().padding(.leading, 52) }
+                if t.missing.contains("deno") { row("play.rectangle", "deno", "Needed for YouTube") }
+            }
+            .card()
+            .padding(.top, 24)
+
+            Group {
+                if t.installing {
+                    VStack(spacing: 8) {
+                        ProgressLine(value: Double(t.done) / Double(max(t.total, 1)))
+                        Text("Downloading \(mb(t.done)) of \(size)").font(Theme.caption).foregroundStyle(Theme.faint)
+                    }
+                } else {
+                    VStack(spacing: 10) {
+                        if !t.error.isEmpty {
+                            Label("Download failed: \(t.error)", systemImage: "exclamationmark.triangle.fill")
+                                .font(Theme.caption).foregroundStyle(Theme.bad).multilineTextAlignment(.center)
+                        }
+                        Button { store.installTools() } label: {
+                            Text(t.error.isEmpty ? "Download (\(size))" : "Try again").frame(maxWidth: .infinity)
+                        }.buttonStyle(PillStyle(filled: true)).keyboardShortcut(.defaultAction)
+                        Button("Skip for now") { store.skipSetup() }.buttonStyle(TextBtn(dim: true))
+                            .help("You can download them later from the banner in the main window")
+                    }
+                }
+            }
+            .frame(height: 96, alignment: .top).padding(.top, 20)
+
+        }
+        .frame(width: 400)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(.easeOut(duration: 0.2), value: t.installing)
+    }
+    private func row(_ icon: String, _ name: String, _ why: String) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon).font(Theme.lead).foregroundStyle(Theme.dim)
+                .frame(width: 26, height: 26).background(RoundedRectangle(cornerRadius: Theme.rChip, style: .continuous).fill(Theme.wash))
+                .accessibilityHidden(true)
+            RowText(title: name, note: why)
+            Spacer()
+        }
+        .padding(.horizontal, 13).padding(.vertical, 11)
     }
 }
 
@@ -55,12 +143,12 @@ struct DropOverlay: View {
         ZStack {
             Color.black.opacity(0.6)
             VStack(spacing: 6) {
-                Text("Drop to save").font(.system(size: 20, weight: .medium))
-                Text("Links and text with links").font(.system(size: 14)).foregroundStyle(Theme.faint)
+                Text("Drop to save").font(Theme.title.weight(.medium))
+                Text("A link, or text with links in it").font(Theme.body).foregroundStyle(Theme.faint)
             }
             .padding(.horizontal, 44).padding(.vertical, 32)
-            .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Theme.panel))
-            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Theme.ink.opacity(0.6), lineWidth: 2))
+            .panel()
+            .overlay(RoundedRectangle(cornerRadius: Theme.rPanel, style: .continuous).strokeBorder(Theme.ink.opacity(0.55), lineWidth: 2))
         }
         .allowsHitTesting(false)
     }
@@ -84,10 +172,10 @@ struct BarView: View {
     private var settingsBar: some View {
         HStack(spacing: 18) {
             Button { store.back() } label: {
-                HStack(spacing: 0) { Text("‹ Downloads"); Kbd(s: "⌘[") }.font(.system(size: 14.5))
+                HStack(spacing: 0) { Text("‹ Downloads"); Kbd(s: "⌘[") }
             }.buttonStyle(TextBtn())
             Spacer()
-            Text("Settings").font(.system(size: 15, weight: .medium))
+            Text("Settings").font(Theme.body.weight(.medium))
             Spacer()
         }
     }
@@ -99,7 +187,7 @@ struct BarView: View {
             // Paste → pick quality → Save, left to right; quality sits inside the field it applies to.
             HStack(spacing: 0) {
                 TextField("Paste a link", text: $store.linkText)
-                    .textFieldStyle(.plain).font(.system(size: 14.5))
+                    .textFieldStyle(.plain).font(Theme.body)
                     .onSubmit { store.submit() }
                     .padding(.leading, 16)
                 Rectangle().fill(Theme.lineStrong).frame(width: 1, height: 18).padding(.horizontal, 4)
@@ -114,47 +202,45 @@ struct BarView: View {
                     }.pickerStyle(.inline).labelsHidden()
                 } label: {
                     HStack(spacing: 6) {
-                        Text(qualityMenuLabel(store.download.fmt)).font(.system(size: 13.5)).foregroundStyle(Theme.fg.opacity(0.8))
-                        Image(systemName: "chevron.down").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Theme.dim)
+                        Text(qualityMenuLabel(store.download.fmt)).font(Theme.label).foregroundStyle(Theme.fg2)
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.dim)
                     }
-                    .padding(.horizontal, 12).frame(height: 34).contentShape(Rectangle())
+                    .padding(.horizontal, 12).frame(height: Theme.controlH).contentShape(Rectangle())
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                .help("Quality for this download")
+                .help("Quality for this download").accessibilityLabel("Quality")
                 Rectangle().fill(Theme.lineStrong).frame(width: 1, height: 18)
                 Button { store.showOptions.toggle() } label: {
-                    Image(systemName: "slider.horizontal.3").font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(store.showOptions ? Theme.fg : Theme.dim)
+                    Image(systemName: "slider.horizontal.3").font(Theme.label.weight(.medium))
                         .overlay(alignment: .topTrailing) {
                             // Something non-default is set: visible before pressing Save.
                             if store.download.optionsChanged {
                                 Circle().fill(Theme.fg).frame(width: 6, height: 6).offset(x: 4, y: -3)
                             }
                         }
-                        .frame(width: 40, height: 34).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(IconStyle(on: store.showOptions, width: 40))
+                .accessibilityLabel(store.download.optionsChanged ? "Options, some are on" : "Options")
                 .help(store.download.optionsChanged ? "Options for this download (some are on) ⌘E" : "Options for this download ⌘E")
                 .popover(isPresented: $store.showOptions, arrowEdge: .bottom) { OptionsView() }
                 .padding(.trailing, 4)
             }
-            .frame(height: 34).frame(maxWidth: 560)
+            .frame(height: Theme.controlH).frame(maxWidth: 560)
             .overlay(Capsule().strokeBorder(Theme.lineStrong, lineWidth: 1))
             .contentShape(Capsule())
 
             Button { store.submit() } label: {
-                HStack(spacing: 0) { Text("Save").fontWeight(.semibold); Text("⌘S").foregroundStyle(Theme.faintest).padding(.leading, 6) }
-                    .font(.system(size: 14.5))
+                HStack(spacing: 0) { Text("Save"); Kbd(s: "⌘S", onFill: true) }
             }
             .buttonStyle(PillStyle(filled: true))
-            .opacity(store.linkText.isEmpty || store.saving ? 0.5 : 1)
+            .opacity(store.linkText.isEmpty && !store.saving ? 0.5 : 1)  // still clickable: it says what's missing
+            .disabled(store.saving)
             Spacer(minLength: 0)
             // App-wide Settings sits alone, so it can't be mistaken for per-download Options.
 
             Button { store.openSettings() } label: {
-                Image(systemName: "gearshape").font(.system(size: 15)).foregroundStyle(Theme.dim)
-                    .frame(width: 34, height: 34).contentShape(Circle())
-            }.buttonStyle(.plain).help("Settings (⌘,)")
+                Image(systemName: "gearshape").font(Theme.lead)
+            }.buttonStyle(IconStyle()).accessibilityLabel("Settings").help("Settings ⌘,")
         }
     }
 }
@@ -166,21 +252,21 @@ struct MainView: View {
     var body: some View {
         // Two equal columns whatever the content says, so selecting a long title can't shove the divider.
         GeometryReader { g in
-            let w = (g.size.width - 12) / 2
-            HStack(spacing: 12) {
+            let w = (g.size.width - Theme.gutter) / 2
+            HStack(spacing: Theme.gutter) {
                 Group {
                     if let j = store.showJob { DetailView(job: j) } else { SpeedView() }
                 }
-                .padding(.horizontal, 22).padding(.top, 22).padding(.bottom, 18)
+                .padding(.horizontal, Theme.pad).padding(.top, Theme.pad).padding(.bottom, 18)
                 .frame(width: w, height: g.size.height, alignment: .topLeading)
-                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.panel))
+                .panel()
 
                 ListPane()
                     .frame(width: w, height: g.size.height)
-                    .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.panel))
+                    .panel()
             }
         }
-        .padding(12)
+        .padding(Theme.gutter)
     }
 }
 
@@ -190,17 +276,23 @@ struct ListPane: View {
         let list = store.list
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Downloads").font(.system(size: 19))
+                Text("Downloads").font(Theme.title)
                 Spacer()
-                Text(store.liveJobs.isEmpty ? (list.isEmpty ? "" : "\(list.count) total") : "\(store.liveJobs.count) saving")
-                    .font(.system(size: 12.5)).foregroundStyle(Theme.faint)
+                // A dead engine is otherwise silent: the list just stops moving.
+                if !store.connected && !store.starting {
+                    Text("Engine not responding").font(Theme.caption).foregroundStyle(Theme.bad)
+                } else {
+                    Text(store.liveJobs.isEmpty ? (list.isEmpty ? "" : "\(list.count) total") : "\(store.liveJobs.count) saving")
+                        .font(Theme.caption).foregroundStyle(Theme.faint)
+                }
             }.padding(.horizontal, 10).padding(.bottom, 10)
 
             if list.isEmpty {
                 VStack(spacing: 8) {
-                    Text("Nothing saved yet").font(.system(size: 20))
+                    Text(store.starting ? "Starting…" : "Nothing saved yet").font(Theme.title)
                     Text("Paste a link above and press Save, or drop one anywhere on this window.")
-                        .font(.system(size: 14)).foregroundStyle(Theme.faint).multilineTextAlignment(.center).frame(maxWidth: 280)
+                        .font(Theme.body).foregroundStyle(Theme.faint).multilineTextAlignment(.center).frame(maxWidth: 280)
+                        .opacity(store.starting ? 0 : 1)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollViewReader { proxy in
@@ -211,6 +303,8 @@ struct ListPane: View {
                                     .equatable()
                                     .id(j.id)
                                     .onTapGesture { store.selectedId = j.id }
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityAddTraits(j.id == store.selectedId ? [.isButton, .isSelected] : .isButton)
                             }
                         }
                     }
@@ -218,14 +312,14 @@ struct ListPane: View {
                 }
                 if list.contains(where: { !$0.isLive }) {
                     HStack {
-                        Button("Clear finished") { Task { try? await API(port: EngineHost.port).clear() } }
-                            .buttonStyle(TextBtn()).foregroundStyle(Theme.dim)
+                        Button("Clear list") { store.clearFinished() }.buttonStyle(TextBtn(dim: true))
+                            .help("Removes saved, stopped and failed downloads from this list. Files stay where they are.")
                         Spacer()
-                    }.font(.system(size: 12.5)).padding(.horizontal, 10).padding(.top, 12)
+                    }.padding(.horizontal, 10).padding(.top, 8)
                 }
             }
         }
-        .padding(.horizontal, 12).padding(.top, 22).padding(.bottom, 16)
+        .padding(.horizontal, Theme.gutter).padding(.top, Theme.pad).padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
@@ -255,28 +349,25 @@ struct JobRow: View, Equatable {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(String(format: "%02d", index)).font(.system(size: 12.5)).foregroundStyle(Theme.faint).frame(width: 24, alignment: .leading)
-            Thumb(url: job.url, src: job.thumbnail).frame(width: 44, height: 26)
+            Text(String(format: "%02d", index)).font(Theme.caption).foregroundStyle(Theme.faint).frame(width: 24, alignment: .leading)
+            Thumb(url: job.url, src: job.thumbnail, radius: Theme.rChip).frame(width: 44, height: 26)
             VStack(alignment: .leading, spacing: 0) {
-                Text(cleanTitle(job.title)).font(.system(size: 15)).lineLimit(1)
-                Text(sub).font(.system(size: 12)).foregroundStyle(Theme.faint).lineLimit(1)
+                Text(cleanTitle(job.title)).font(Theme.lead).lineLimit(1)
+                Text(sub).font(Theme.caption).foregroundStyle(Theme.faint).lineLimit(1)
             }.frame(maxWidth: .infinity, alignment: .leading)
-            Text(job.isBad ? "—" : qualityLabel(job.format)).font(.system(size: 13)).foregroundStyle(Theme.dim).frame(width: 52, alignment: .leading)
+            Text(job.isBad ? "—" : qualityLabel(job.format)).font(Theme.label).foregroundStyle(Theme.dim).frame(width: 52, alignment: .leading)
             HStack(spacing: 0) {
                 if job.isBad { Circle().fill(job.status == "cancelled" ? Theme.faint : (failureInfo?.warn == true ? Theme.warn : Theme.bad)).frame(width: 6, height: 6).padding(.trailing, 6) }
-                Text(right).font(.system(size: 13.5)).foregroundStyle(Theme.fg2).lineLimit(1)
+                Text(right).font(Theme.label).foregroundStyle(Theme.fg2).lineLimit(1)
             }.frame(width: 76, alignment: .trailing)
         }
         .padding(.horizontal, 10).frame(height: 50)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? Theme.ink.opacity(0.06) : .clear))
+        .background(RoundedRectangle(cornerRadius: Theme.rRow, style: .continuous).fill(selected ? Theme.selected : .clear))
         .overlay(alignment: .bottom) {
             if job.isLive {
-                ZStack(alignment: .leading) {
-                    Rectangle().fill(Theme.ink.opacity(0.08))
-                    GeometryReader { g in Rectangle().fill(Theme.fg).frame(width: g.size.width * pct) }
-                }.frame(height: 2).padding(.leading, 80).padding(.trailing, 10)
+                ProgressLine(value: pct, height: 2).padding(.leading, 80).padding(.trailing, 10)
             } else {
-                Rectangle().fill(Theme.ink.opacity(0.07)).frame(height: 1)
+                Hairline()
             }
         }
         .contentShape(Rectangle())

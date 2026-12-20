@@ -62,6 +62,16 @@ struct AppSettings: Codable, Equatable {
     }
 }
 
+/// ffmpeg/deno the engine can fetch itself (vidgrab/tools.py).
+struct ToolsStatus: Decodable {
+    var missing: [String] = []
+    var bytes = 0
+    var installing = false
+    var done = 0
+    var total = 0
+    var error = ""
+}
+
 struct EngineStatus: Decodable {
     var version: String?
     var source: String?

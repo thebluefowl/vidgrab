@@ -15,21 +15,21 @@ struct SpeedView: View {
         let sel = store.selected.flatMap { $0.isLive ? $0 : nil }
 
         VStack(alignment: .leading, spacing: 0) {
-            Text(live.isEmpty ? "Idle" : "Saving now").font(.system(size: 12.5)).foregroundStyle(Theme.faint)
+            Eyebrow(text: live.isEmpty ? "Idle" : "Saving now")
             HStack(alignment: .lastTextBaseline, spacing: 0) {
-                Group { Text(whole).foregroundStyle(Theme.fg) + Text(dec).foregroundStyle(Theme.faintest) }
+                Group { Text(whole).foregroundStyle(Theme.fg) + Text(dec).foregroundStyle(Theme.faint) }
                     .font(.system(size: 88, weight: .thin)).tracking(-3.5)
-                Text("MB/s").font(.system(size: 20)).foregroundStyle(Theme.faint).padding(.leading, 8)
+                Text("MB/s").font(Theme.title).foregroundStyle(Theme.faint).padding(.leading, 8)
             }
             .lineLimit(1).minimumScaleFactor(0.4)
             .padding(.top, 10)
 
             HStack(spacing: 0) {
-                meta("Saving", "\(live.count)", first: true)
-                meta("Left", left > 0 ? sizeText(left) : "—")
-                meta("Time left", eta > 0 ? clockText(eta) : "—")
-                meta("Peak", peak > 0 ? "\(sizeText(peak))/s" : "—")
-            }.padding(.top, 22)
+                Meta(k: "Saving", v: "\(live.count)", first: true)
+                Meta(k: "Left", v: left > 0 ? sizeText(left) : "—")
+                Meta(k: "Time left", v: eta > 0 ? clockText(eta) : "—")
+                Meta(k: "Peak", v: peak > 0 ? "\(sizeText(peak))/s" : "—")
+            }.padding(.top, Theme.pad)
 
             SpeedGraph(samples: samples).padding(.top, 26).frame(minHeight: 90)
 
@@ -38,22 +38,13 @@ struct SpeedView: View {
                 if live.count > (sel == nil ? 0 : 1) { Button("Stop all") { store.stopAll() }.buttonStyle(TextBtn()) }
                 Button("Open folder") { store.openFolder() }.buttonStyle(TextBtn())
                 Spacer()
-            }.font(.system(size: 15)).padding(.top, 20)
+            }.padding(.top, 20)
         }
     }
 
     private func split(_ v: Double) -> (String, String) {
         let p = String(format: "%.1f", v).split(separator: ".")
         return (String(p[0]), "." + p[1])
-    }
-
-    private func meta(_ k: String, _ v: String, first: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(k).font(.system(size: 12.5)).foregroundStyle(Theme.faint)
-            Text(v).font(.system(size: 15.5)).lineLimit(1)
-        }
-        .padding(.leading, first ? 0 : 22).padding(.trailing, 22)
-        .overlay(alignment: .leading) { if !first { Rectangle().fill(Theme.ink.opacity(0.12)).frame(width: 1) } }
     }
 }
 
@@ -93,11 +84,11 @@ struct SpeedGraph: View {
                     ctx.fill(Path(r), with: .color(i == Self.n - 1 ? Theme.fg : Theme.ink.opacity(0.55)))
                 }
             }
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.ink.opacity(0.12)).frame(height: 1) }
+            .overlay(alignment: .bottom) { Hairline() }
             HStack {
                 ForEach([90, 60, 30], id: \.self) { Text("\($0)s"); Spacer() }
                 Text("now").foregroundStyle(Theme.fg)
-            }.font(.system(size: 11.5)).foregroundStyle(Theme.faintest).padding(.top, 6)
+            }.font(Theme.caption).foregroundStyle(Theme.faint).padding(.top, 6)
         }
         .accessibilityHidden(true)
     }

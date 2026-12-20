@@ -13,19 +13,19 @@ struct Failure {
 
 private let explain: [(String, Failure)] = [
     ("ThrottledDownload|below throttle limit",
-     Failure(text: "The site slowed to a crawl. Try again usually gets a faster connection.", head: "Slowed down", tag: "Slow")),
+     Failure(text: "The site slowed this download to a crawl. Try again usually gets a faster connection.", head: "Slowed down", tag: "Slow")),
     ("DRM|drm-protected",
      Failure(text: "This video is encrypted (DRM). vidgrab does not break DRM, so it cannot be saved.", head: "Protected by DRM", tag: "DRM", retry: false)),
     ("sign in|login required|private video|members-only|account",
      Failure(text: "This needs an account. Sign in with cookies from the browser you watch it in.", head: "Needs sign-in", tag: "Sign-in", fix: .cookies)),
     ("\\[SSL\\]|SSLError|SSL_ERROR|ssl\\.c",
-     Failure(text: "Could not connect to the site. Your network may be blocking it; a proxy or VPN usually gets through.", head: "Can't reach the site", tag: "No route", fix: .proxy, warn: true)),
+     Failure(text: "Could not connect to the site. Your network may be blocking it; a proxy or VPN usually gets through.", head: "Can’t reach the site", tag: "No route", fix: .proxy, warn: true)),
     ("cloudflare|anti-bot",
      Failure(text: "The site’s bot check stopped vidgrab. Open the page once in your browser, then let vidgrab use that browser’s cookies.", head: "Blocked by the site", tag: "Blocked", fix: .cookies)),
     ("403|forbidden",
      Failure(text: "The site refused the download. Signing in with your browser’s cookies usually fixes it.", head: "Blocked by the site", tag: "Blocked", fix: .cookies)),
     ("404|not found|no longer available|removed",
-     Failure(text: "That video is gone — the link is dead.", head: "Link is dead", tag: "Dead link", retry: false)),
+     Failure(text: "The video was removed, or the link is wrong.", head: "Link is dead", tag: "Dead link", retry: false)),
     ("not available in your country|geo.?restrict|geo.?block",
      Failure(text: "Blocked in your region. A proxy may get around it.", head: "Blocked in your region", tag: "Region", fix: .proxy)),
     ("unsupported url|no video|unable to extract",
@@ -33,14 +33,14 @@ private let explain: [(String, Failure)] = [
     ("no space left|disk full",
      Failure(text: "The disk is full. Free some space, then press Try again.", head: "Disk is full", tag: "Disk full")),
     ("timed out|timeout|connection reset|network is unreachable|temporary failure",
-     Failure(text: "The connection dropped. Press Try again — it picks up where it stopped.", head: "Connection dropped", tag: "No route", fix: .proxy, warn: true)),
+     Failure(text: "The connection dropped. Try again picks up where it stopped.", head: "Connection dropped", tag: "No route", fix: .proxy, warn: true)),
     ("ffmpeg",
-     Failure(text: "This step needs ffmpeg, which is not installed. Install it (brew install ffmpeg) and try again.", head: "ffmpeg is missing", tag: "ffmpeg", retry: false)),
+     Failure(text: "This step needs ffmpeg, which is not installed. Press Download in the banner at the top, then Try again.", head: "ffmpeg is missing", tag: "ffmpeg")),
 ]
 
 func failure(_ msg: String) -> Failure {
     for (re, f) in explain where msg.range(of: re, options: [.regularExpression, .caseInsensitive]) != nil { return f }
-    return Failure(text: msg.isEmpty ? "Something went wrong." : msg, head: "Couldn't save", tag: "Failed")
+    return Failure(text: msg.isEmpty ? "Something went wrong." : msg, head: "Couldn’t save", tag: "Failed")
 }
 
 func sizeText(_ n: Double) -> String {

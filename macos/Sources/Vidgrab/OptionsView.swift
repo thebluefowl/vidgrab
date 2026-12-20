@@ -9,45 +9,46 @@ struct OptionsView: View {
         @Bindable var store = store
         let s = $store.download
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 0) {
                 head("Files")
-                field("Save to", help: "Choose…") {
-                    HStack {
-                        TextField(store.settings.resolved_out_dir, text: s.out_dir).textFieldStyle(.roundedBorder)
-                        Button("Choose…") { if let p = chooseFolder(s.out_dir.wrappedValue) { s.out_dir.wrappedValue = p } }
+                SettingRow(title: "Save to") {
+                    HStack(spacing: 4) {
+                        Field(label: "Save to", prompt: shortenHome(store.settings.resolved_out_dir), text: s.out_dir, width: 170)
+                        Button("Choose…") { if let p = chooseFolder(s.out_dir.wrappedValue) { s.out_dir.wrappedValue = p } }.buttonStyle(QuietStyle())
                     }
                 }
-                field("Organize into folders") {
-                    Picker("", selection: s.layout) {
-                        Text("All in one folder").tag("flat"); Text("A folder per channel").tag("uploader")
-                        Text("Show / season folders").tag("plex")
-                    }.labelsHidden()
+                SettingRow(title: "Folders") {
+                    PickMenu(title: "Folders", selection: s.layout,
+                             options: [("flat", "All in one folder"), ("uploader", "A folder per channel"), ("plex", "Show / season folders")])
                 }
-                field("File container") {
-                    Picker("", selection: s.remux) {
-                        Text("Leave as-is").tag(""); Text("mp4").tag("mp4"); Text("mkv").tag("mkv"); Text("webm").tag("webm")
-                    }.labelsHidden()
+                SettingRow(title: "File type") {
+                    PickMenu(title: "File type", selection: s.remux,
+                             options: [("", "Leave as is"), ("mp4", "mp4"), ("mkv", "mkv"), ("webm", "webm")])
                 }
-                field("Filename pattern") { TextField("%(title)s [%(id)s].%(ext)s", text: s.template).textFieldStyle(.roundedBorder) }
+                SettingRow(title: "Filename pattern") {
+                    Field(label: "Filename pattern", prompt: "%(title)s [%(id)s].%(ext)s", text: s.template, width: 220)
+                }
 
                 head("Content")
-                toggle("Audio only", "Save an MP3 instead of video", s.audio_only)
-                toggle("Subtitles", "Save as a separate file", s.subtitles)
-                toggle("Subtitles inside the video", "Built into the file", s.embed_subs)
-                toggle("Cover image", "Use the thumbnail as artwork", s.thumbnail)
-                toggle("Skip sponsor segments", "Cuts sponsor reads out", s.sponsorblock)
+                ToggleRow(title: "Audio only", note: "Saves an MP3 instead of video.", isOn: s.audio_only)
+                ToggleRow(title: "Subtitles", note: "Saved as a separate file.", isOn: s.subtitles)
+                ToggleRow(title: "Subtitles inside the video", note: "Embedded in the video file.", isOn: s.embed_subs)
+                ToggleRow(title: "Cover image", note: "Uses the thumbnail as artwork.", isOn: s.thumbnail)
+                ToggleRow(title: "Skip sponsor segments", note: "Cuts sponsor reads out of the file.", isOn: s.sponsorblock)
 
                 head("Scope")
-                toggle("Whole playlist", "Every video, not just this one", s.playlist)
-                toggle("One file per chapter", "Splits at chapter marks", s.split_chapters)
-                field("Save only part of it") { TextField("1:30-4:00", text: s.section).textFieldStyle(.roundedBorder) }
+                ToggleRow(title: "Whole playlist", note: "Every video, not just this one.", isOn: s.playlist)
+                ToggleRow(title: "One file per chapter", note: "Splits at chapter marks.", isOn: s.split_chapters)
+                SettingRow(title: "Only this part") { Field(label: "Only this part", prompt: "1:30-4:00", text: s.section, width: 120) }
 
-                head("Live")
-                toggle("Live: start from the beginning", "Rewinds to the stream start", s.live_from_start)
-                field("Stop a live stream after") { TextField("5:00", text: s.live_duration).textFieldStyle(.roundedBorder) }
+                head("Live streams")
+                ToggleRow(title: "Start from the beginning", note: "Rewinds to where the stream started.", isOn: s.live_from_start)
+                SettingRow(title: "Stop after") { Field(label: "Stop after", prompt: "5:00", text: s.live_duration, width: 120) }
 
                 head("Site")
-                field("Referer") { TextField("https://site.example/", text: s.referer).textFieldStyle(.roundedBorder) }
+                SettingRow(title: "Referer", note: "The page the video is embedded on.") {
+                    Field(label: "Referer", prompt: "https://site.example/", text: s.referer, width: 220)
+                }
             }
             .padding(16)
         }
@@ -56,21 +57,7 @@ struct OptionsView: View {
     }
 
     private func head(_ t: String) -> some View {
-        Text(t).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.faint).padding(.top, 4)
-    }
-    private func field<C: View>(_ label: String, help: String = "", @ViewBuilder _ c: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.system(size: 12.5)).foregroundStyle(Theme.dim)
-            c()
-        }
-    }
-    private func toggle(_ t: String, _ d: String, _ b: Binding<Bool>) -> some View {
-        Toggle(isOn: b) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(t).font(.system(size: 14))
-                Text(d).font(.system(size: 12)).foregroundStyle(Theme.faint)
-            }
-        }.toggleStyle(.checkbox)
+        Eyebrow(text: t).fontWeight(.semibold).padding(.top, 14)
     }
 }
 
