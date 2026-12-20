@@ -1,4 +1,6 @@
-# vidgrab
+<p align="center"><img src="packaging/icon.png" alt="vidgrab logo" width="128" height="128"></p>
+
+<h1 align="center">vidgrab</h1>
 
 Download streaming video from the web — progressive files, HLS (`.m3u8`), DASH (`.mpd`),
 and any site yt-dlp has an extractor for. A native macOS app, a browser extension and a
