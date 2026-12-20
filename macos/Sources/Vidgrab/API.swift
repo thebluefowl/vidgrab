@@ -27,7 +27,7 @@ struct API: Sendable {
         }
         let (d, r): (Data, URLResponse)
         do { (d, r) = try await Self.session.data(for: req) }
-        catch { throw APIError(message: "Lost the connection to vidgrab. Restart the app and try again.") }
+        catch { throw APIError(message: "Lost the connection to VidGrab. Restart the app and try again.") }
         let code = (r as? HTTPURLResponse)?.statusCode ?? 0
         if !(200..<300).contains(code) {
             let msg = (try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["error"] as? String
@@ -39,7 +39,7 @@ struct API: Sendable {
     private func decode<T: Decodable>(_ t: T.Type, _ path: String, _ body: [String: Any]? = nil, timeout: TimeInterval? = nil) async throws -> T {
         do { return try JSONDecoder().decode(T.self, from: try await data(path, body, timeout: timeout)) }
         catch let e as APIError { throw e }
-        catch { throw APIError(message: "vidgrab sent something unreadable.") }
+        catch { throw APIError(message: "VidGrab sent something unreadable.") }
     }
     @discardableResult
     private func fire(_ path: String, _ body: [String: Any] = [:]) async throws -> [String: Any] {

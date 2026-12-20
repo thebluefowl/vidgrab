@@ -39,7 +39,7 @@ description = "Run the Python test suite"
 run = ["uv pip install -q pytest", "python -m pytest tests -q"]
 
 [tasks.bundle]
-description = "Build macos/build/vidgrab.app"
+description = "Build macos/build/VidGrab.app"
 run = "./make-app.sh"
 
 [tasks.update]

@@ -21,7 +21,7 @@ struct DetailView: View {
             (Text(f.head) + Text(".").foregroundStyle(Theme.faintest))
                 .font(.system(size: 46, weight: .light)).tracking(-1.4).lineLimit(2).minimumScaleFactor(0.6)
                 .padding(.top, 14)
-            Text(opened ? "Waiting on \(browser). Pass any check on the page and vidgrab picks the video up. No extension? Sign in there, then press Try again to use \(browser)’s cookies." : f.text)
+            Text(opened ? "Waiting on \(browser). Pass any check on the page and VidGrab picks the video up. No extension? Sign in there, then press Try again to use \(browser)’s cookies." : f.text)
                 .font(Theme.lead).foregroundStyle(Theme.dim).frame(maxWidth: 420, alignment: .leading).padding(.top, 16)
             if f.fix == .cookies && !opened {
                 HStack(spacing: 4) {

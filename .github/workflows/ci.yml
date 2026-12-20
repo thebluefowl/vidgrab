@@ -53,5 +53,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: vidgrab-app
-          path: macos/build/vidgrab.app
+          path: macos/build/VidGrab.app
           if-no-files-found: error

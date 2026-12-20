@@ -1,6 +1,6 @@
-<p align="center"><img src="packaging/icon.png" alt="vidgrab logo" width="128" height="128"></p>
+<p align="center"><img src="packaging/icon.png" alt="VidGrab logo" width="128" height="128"></p>
 
-<h1 align="center">vidgrab</h1>
+<h1 align="center">VidGrab</h1>
 
 Download streaming video from the web — progressive files, HLS (`.m3u8`), DASH (`.mpd`),
 and any site yt-dlp has an extractor for. A native macOS app, a browser extension and a
@@ -14,10 +14,10 @@ you have the right to download.
 
 ### From a release (Apple Silicon, macOS 15+)
 
-1. Download `vidgrab-<version>-arm64.dmg` from the releases page, open it, and drag
-   **vidgrab** onto **Applications**.
+1. Download `VidGrab-<version>-arm64.dmg` from the releases page, open it, and drag
+   **VidGrab** onto **Applications**.
 2. The app isn't notarized, so the first open is blocked. Go to System Settings →
-   Privacy & Security, click **Open Anyway** next to vidgrab, and confirm. Once only.
+   Privacy & Security, click **Open Anyway** next to VidGrab, and confirm. Once only.
 3. A setup screen offers to download ffmpeg (joins video and audio for full quality)
    and deno (unlocks YouTube), about 97 MB once. They go into
    `~/Library/Application Support/vidgrab/bin`, each checked against a pinned SHA-256.
@@ -59,7 +59,7 @@ Adaptive streams (DASH, and most HLS above 720p) are **multi-file variants**: vi
 audio arrive as separate tracks that have to be muxed into one file. ffmpeg does that
 mux, plus audio conversion, container remuxing and subtitle embedding.
 
-Without it, vidgrab downgrades your request to a single already-muxed file
+Without it, VidGrab downgrades your request to a single already-muxed file
 (`best[ext=mp4]/best` and friends) rather than handing you a silent video, and disables
 the post-processors. Presets get downgraded; a raw `-f` selector or explicit format id
 is passed through untouched, since you asked for something specific.
@@ -68,7 +68,7 @@ is passed through untouched, since you asked for something specific.
 
 ```bash
 mise run app                 # build on first run, then open it
-mise run bundle              # build macos/build/vidgrab.app
+mise run bundle              # build macos/build/VidGrab.app
 ./make-app.sh --install      # build it and copy to /Applications
 ```
 
@@ -88,7 +88,7 @@ extension.
 
 The optional `extension/` directory contains a Manifest V3 extension that scans the
 active tab for the page URL, media elements, and visible `.m3u8`/`.mpd`/media requests.
-It opens the selected candidate in vidgrab and passes the page URL as its referer when
+It opens the selected candidate in VidGrab and passes the page URL as its referer when
 needed. Load it from `chrome://extensions` with **Developer mode → Load unpacked**.
 
 The queue splits into what's saving now and what's finished, with live progress, speed and
@@ -110,7 +110,7 @@ Ways to get a link in without typing:
 
 - **Drag a link onto the window** from any browser.
 - **Watch my clipboard** (Settings) — copy any video link and it saves itself.
-- **The browser extension** — sends the page, or the stream it found, straight to vidgrab.
+- **The browser extension** — sends the page, or the stream it found, straight to VidGrab.
 
 ## Saving part of a video
 
@@ -311,12 +311,12 @@ Windows. Override with `VIDGRAB_ENGINE_DIR`.
 
 The source code is MIT — see [LICENSE](LICENSE).
 
-vidgrab is a front end for [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and
+VidGrab is a front end for [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and
 drives [ffmpeg](https://ffmpeg.org/) and optionally [aria2](https://aria2.github.io/),
 which are separately licensed and not distributed with it.
 
 The release app bundles Python and yt-dlp's dependencies, including mutagen
 (GPL-2.0-or-later) and Apache-2.0 code, so the app as distributed is a combined work
 under GPL-3.0-or-later. Every bundled component's licence is in
-`vidgrab.app/Contents/Resources/THIRD-PARTY-NOTICES.txt`; `macos/release.sh` builds it
+`VidGrab.app/Contents/Resources/THIRD-PARTY-NOTICES.txt`; `macos/release.sh` builds it
 from the packages themselves and `packaging/licenses/`.

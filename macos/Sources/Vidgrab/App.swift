@@ -13,7 +13,7 @@ struct VidgrabApp: App {
     @State private var monitor: Any?
 
     var body: some Scene {
-        Window("vidgrab", id: "main") {
+        Window("VidGrab", id: "main") {
             RootView()
                 .environment(store)
                 .task { await store.boot() }

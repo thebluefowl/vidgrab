@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "vidgrab capture",
+  "name": "VidGrab capture",
   "version": "0.3.0",
-  "description": "Send the current page or detected media URLs to vidgrab.",
+  "description": "Send the current page or detected media URLs to VidGrab.",
   "action": {
-    "default_title": "Send to vidgrab",
+    "default_title": "Send to VidGrab",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",

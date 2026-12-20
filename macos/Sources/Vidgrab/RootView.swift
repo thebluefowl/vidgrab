@@ -88,7 +88,7 @@ struct SetupView: View {
         VStack(spacing: 0) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72)
             Text("One more step").font(Theme.headline.weight(.semibold)).padding(.top, 14)
-            Text("vidgrab needs ffmpeg and deno to download most videos.")
+            Text("VidGrab needs ffmpeg and deno to download most videos.")
                 .font(Theme.body).foregroundStyle(Theme.dim).padding(.top, 6)
 
             VStack(spacing: 0) {

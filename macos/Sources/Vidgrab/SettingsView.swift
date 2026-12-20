@@ -62,7 +62,7 @@ private struct General: View {
             }
         }
         ToggleRow(title: "Save copied links",
-                  note: s.clipboard ? "Copy a video link anywhere and vidgrab saves it." : "vidgrab can’t read the clipboard on this Mac.",
+                  note: s.clipboard ? "Copy a video link anywhere and VidGrab saves it." : "VidGrab can’t read the clipboard on this Mac.",
                   isOn: Binding(get: { s.watch_clipboard }, set: { v in store.save { $0.watch_clipboard = v } }))
             .disabled(!s.clipboard)
         ToggleRow(title: "Notify when a download finishes", note: "Shows a notification and plays a sound.",
@@ -98,8 +98,8 @@ private struct Network: View {
     @Environment(Store.self) private var store
     var body: some View {
         @Bindable var store = store
-        note("These apply to new downloads and reset when you quit vidgrab.")
-        SettingRow(title: "Use cookies from", note: "Lets vidgrab download what your account can watch.") {
+        note("These apply to new downloads and reset when you quit VidGrab.")
+        SettingRow(title: "Use cookies from", note: "Lets VidGrab download what your account can watch.") {
             PickMenu(title: "Use cookies from", selection: $store.download.cookies_from_browser,
                      options: [("", "No browser")] + ["chrome", "safari", "firefox", "edge", "brave", "chromium", "vivaldi", "opera"].map { ($0, $0.capitalized) })
         }

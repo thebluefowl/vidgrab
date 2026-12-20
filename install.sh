@@ -82,7 +82,7 @@ Ready.
 
   mise run app                   the macOS app (built on first run)
   mise run get -- <URL>          command line
-  mise run bundle                build macos/build/vidgrab.app
+  mise run bundle                build macos/build/VidGrab.app
   mise run update                refresh yt-dlp extractors
 
 EOF

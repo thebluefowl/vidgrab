@@ -171,16 +171,6 @@ def cmd_update_engine(a: argparse.Namespace) -> int:
     return 0
 
 
-def _is_swift_app(path: str) -> bool:
-    """The SwiftUI app, not an older pywebview build left in /Applications."""
-    import plistlib
-    try:
-        with open(os.path.join(path, "Contents", "Info.plist"), "rb") as fh:
-            return plistlib.load(fh).get("CFBundleIdentifier") == "app.vidgrab.mac"
-    except (OSError, ValueError):
-        return False
-
-
 def cmd_app(a: argparse.Namespace) -> int:
     """Open the macOS app, building it from macos/ the first time."""
     if sys.platform != "darwin":
@@ -188,8 +178,8 @@ def cmd_app(a: argparse.Namespace) -> int:
               file=sys.stderr)
         return 1
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    built = os.path.join(repo, "macos", "build", "vidgrab.app")
-    app = next((p for p in ("/Applications/vidgrab.app", built) if _is_swift_app(p)), "")
+    built = os.path.join(repo, "macos", "build", "VidGrab.app")
+    app = next((p for p in ("/Applications/VidGrab.app", built) if os.path.isdir(p)), "")
     if not app:
         if subprocess.run([os.path.join(repo, "macos", "build.sh")]).returncode != 0:
             return 1
