@@ -182,9 +182,14 @@ def _sweep_cookies() -> None:
     if not os.path.isdir(d):
         return
     used = {os.path.abspath(j.opts.cookie_file) for j in list(MANAGER.jobs.values()) if j.opts.cookie_file}
+    fresh = time.time() - 60  # _enqueue writes the file just before its job exists
     for name in os.listdir(d):
         full = os.path.abspath(os.path.join(d, name))
-        if full not in used:
+        try:
+            young = os.path.getmtime(full) > fresh
+        except OSError:
+            continue
+        if full not in used and not young:
             try:
                 os.unlink(full)
             except OSError:
@@ -493,6 +498,7 @@ class Handler(BaseHTTPRequestHandler):
                 fixes = {k: str(body[k]) for k in ("cookies_from_browser", "proxy") if k in body}
                 new = MANAGER.submit(job.url, dataclasses.replace(job.opts, **fixes))
                 new.tries = job.tries + 1
+                new.title = new.title or job.title  # a capture's page title lives only on the job
                 MANAGER.remove(job.id)  # the retry replaces it, not sits beside it
                 _sweep_cookies()  # keeps the file: the new job still uses it
                 return self._json({"id": new.id})

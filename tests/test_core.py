@@ -171,6 +171,15 @@ def test_a_download_fetches_the_page_once(fake_ydl):
     assert FakeYDL.downloaded == [("x", fake_ydl.selector())]
 
 
+def test_a_playlist_downloads_every_entry(fake_ydl, monkeypatch):
+    # sanitize_info strips "entries", so a playlist must not go through process_ie_result.
+    pl = {"_type": "playlist", "id": "p", "webpage_url": "https://example.com/list", "entries": [{"id": "a"}]}
+    got = []
+    monkeypatch.setattr(FakeYDL, "download", lambda self, urls: got.extend(urls), raising=False)
+    core._download_info(pl, fake_ydl)
+    assert got == ["https://example.com/list"] and FakeYDL.downloaded == []
+
+
 def test_save_after_check_link_reuses_the_check(fake_ydl):
     core.probe("https://example.com/v", fake_ydl)
     m = core.Manager(workers=1)

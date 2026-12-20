@@ -136,6 +136,14 @@ def test_retry_replaces_the_failed_job(running_server, monkeypatch):
     assert [x["id"] for x in jobs] == [body["id"]] and jobs[0]["tries"] == 3
 
 
+def test_retry_keeps_the_page_title(running_server, monkeypatch):
+    monkeypatch.setattr(server.core.Manager, "_run", lambda self, job: None)
+    _, url, _ = running_server()
+    _failed_job("old")
+    code, body = _request(url, "api/retry", {"id": "old"})
+    assert code == 200 and server.MANAGER.get(body["id"]).title == "Old title"
+
+
 def test_retry_takes_the_current_sign_in(running_server, monkeypatch):
     monkeypatch.setattr(server.core.Manager, "_run", lambda self, job: None)
     _, url, _ = running_server()
@@ -244,9 +252,19 @@ def test_enqueue_with_token_writes_private_cookies_and_cleans_up(running_server,
             break
         time.sleep(0.05)
     assert os.path.exists(path)  # kept so retry keeps working
+    os.utime(path, (1, 1))  # past the grace period that protects a file mid-enqueue
     assert _request(url, "api/remove", {"id": body["id"]})[0] == 200
     assert not os.path.exists(path)
 
+
+def test_sweep_spares_a_cookie_file_whose_job_is_not_made_yet(running_server, tmp_path, monkeypatch):
+    import os
+
+    _quiet(monkeypatch)
+    running_server()
+    path = server._write_cookies([COOKIE])
+    server._sweep_cookies()
+    assert os.path.exists(path)
 
 
 def test_open_page_falls_back_to_an_installed_browser(running_server, monkeypatch):

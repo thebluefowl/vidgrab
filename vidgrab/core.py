@@ -149,8 +149,6 @@ def _base_opts(o: "Options") -> dict[str, Any]:
         "http_chunk_size": o.chunk_size or None,
         # If a stream crawls below this, re-extract instead of riding it out.
         "throttledratelimit": o.throttle_floor or None,
-        # YouTube needs a JS runtime for its challenges; use whichever is installed.
-        "js_runtimes": {"deno": {}, "node": {}, "bun": {}},
     }
     if external_active(o):
         # "auto" hands aria2c only plain files, where its 16 connections win;
@@ -300,6 +298,10 @@ def _download_info(info: dict, o: Options, hooks: list | None = None) -> None:
         opts["throttledratelimit"] = None
     _fix_script_ext(info)
     with yt_dlp.YoutubeDL(opts) as ydl:
+        if info.get("_type") in ("playlist", "multi_video"):
+            # sanitize_info drops "entries", so a playlist is fetched again and downloaded whole.
+            ydl.download([info.get("original_url") or info["webpage_url"]])
+            return
         ydl.process_ie_result(ydl.sanitize_info(info, True), download=True)
 
 
@@ -795,12 +797,18 @@ def _largest_recent(path: str, since: float = 0.0) -> int:
                 except OSError:
                     continue
                 if e.is_file() and st.st_mtime >= since - 1:
-                    # aria2c writes its pieces at scattered offsets, so the apparent size
-                    # runs far ahead of the data; allocated blocks count what is there.
-                    biggest = max(biggest, min(st.st_size, st.st_blocks * 512))
+                    biggest = max(biggest, _on_disk(st))
     except OSError:
         return 0
     return biggest
+
+
+def _on_disk(st: os.stat_result) -> int:
+    """Bytes actually written. aria2c writes pieces at scattered offsets, so a file's
+    apparent size runs far ahead of its data; allocated blocks count what is there.
+    Windows has no st_blocks."""
+    blocks = getattr(st, "st_blocks", None)
+    return st.st_size if blocks is None else min(st.st_size, blocks * 512)
 
 
 _LEFTOVER = re.compile(r"(\.part(-Frag\d+(\.part)?)?|\.aria2|\.ytdl|\.temp|\.f\d+(-\w+)?\.\w+)$")
@@ -820,7 +828,7 @@ def leftovers(path: str, quiet_for: float = 600.0) -> list[tuple[str, int]]:
                 except OSError:
                     continue
                 if e.is_file() and _LEFTOVER.search(e.name) and st.st_mtime < cutoff:
-                    out.append((e.path, min(st.st_size, st.st_blocks * 512)))
+                    out.append((e.path, _on_disk(st)))
     except OSError:
         return []
     return out
