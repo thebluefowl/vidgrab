@@ -375,3 +375,18 @@ def test_leftovers_finds_pieces_but_not_videos_or_live_files(tmp_path):
         _os.utime(tmp_path / n, (old, old))
     got = sorted(_os.path.basename(p) for p, _ in leftovers(str(tmp_path)))
     assert got == sorted(names[:6])
+
+
+def test_leftovers_spare_pieces_a_failed_job_can_resume(tmp_path):
+    import os as _os, time as _time
+    names = ["Show [x1].f401.mp4.part", "Show [x1].f401.mp4.aria2", "Gone [x2].mp4.part"]
+    for n in names:
+        (tmp_path / n).write_bytes(b"x")
+        _os.utime(tmp_path / n, (_time.time() - 3600,) * 2)
+    failed = core.Job(id="a", url="u", opts=core.Options(), status="error",
+                      filename=str(tmp_path / "Show [x1].f401.mp4"))
+    done = core.Job(id="b", url="u", opts=core.Options(), status="done",
+                    filename=str(tmp_path / "Gone [x2].mp4"))
+    keep = core.resumable([failed, done])
+    assert keep == ("Show [x1]",)
+    assert [_os.path.basename(p) for p, _ in core.leftovers(str(tmp_path), keep=keep)] == ["Gone [x2].mp4.part"]

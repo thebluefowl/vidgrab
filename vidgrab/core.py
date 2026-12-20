@@ -814,10 +814,22 @@ def _on_disk(st: os.stat_result) -> int:
 _LEFTOVER = re.compile(r"(\.part(-Frag\d+(\.part)?)?|\.aria2|\.ytdl|\.temp|\.f\d+(-\w+)?\.\w+)$")
 
 
-def leftovers(path: str, quiet_for: float = 600.0) -> list[tuple[str, int]]:
+def resumable(jobs) -> tuple[str, ...]:
+    """Name stems of unfinished jobs still in the list: their pieces are what Try again
+    resumes from. "Title [id].f401.mp4" -> "Title [id]"."""
+    stems = []
+    for j in jobs:
+        if j.status != "done" and j.filename:
+            stem = os.path.splitext(os.path.basename(j.filename))[0]
+            stems.append(re.sub(r"\.f\d+(-\w+)?$", "", stem))
+    return tuple(stems)
+
+
+def leftovers(path: str, quiet_for: float = 600.0, keep: tuple[str, ...] = ()) -> list[tuple[str, int]]:
     """Unfinished pieces in `path`: .part files, stream fragments, aria2 control files,
     unmerged video/audio streams. Anything written in the last `quiet_for` seconds is
-    skipped, since a running download touches its files every few seconds."""
+    skipped, since a running download touches its files every few seconds. Names
+    starting with a `keep` stem belong to a job that can still resume."""
     out = []
     cutoff = time.time() - quiet_for
     try:
@@ -827,7 +839,8 @@ def leftovers(path: str, quiet_for: float = 600.0) -> list[tuple[str, int]]:
                     st = e.stat()
                 except OSError:
                     continue
-                if e.is_file() and _LEFTOVER.search(e.name) and st.st_mtime < cutoff:
+                if (e.is_file() and _LEFTOVER.search(e.name) and st.st_mtime < cutoff
+                        and not (keep and e.name.startswith(keep))):
                     out.append((e.path, _on_disk(st)))
     except OSError:
         return []
