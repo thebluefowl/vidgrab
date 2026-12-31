@@ -31,6 +31,9 @@ find "$PY" -name __pycache__ -type d -prune -exec rm -rf {} +
 # So do the package's install record and Python's build settings. Neither is used at run time.
 rm -f "$PY"/lib/python3.12/site-packages/vidgrab-*.dist-info/direct_url.json
 sed -i '' "s#$HOME#/build#g" "$PY"/lib/python3.12/_sysconfigdata_*.py
+install_name_tool -id @rpath/libpython3.12.dylib "$PY/lib/libpython3.12.dylib" 2>/dev/null
+codesign --force --sign - "$PY/lib/libpython3.12.dylib"
+strip -S "$APP/Contents/MacOS/VidGrab"  # debug entries name the source folder
 
 # The app must start the bundled engine, not one found elsewhere.
 # -B: compiled files would record this Mac's path again.
