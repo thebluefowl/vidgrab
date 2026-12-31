@@ -16,17 +16,19 @@ you have the right to download.
 
 1. Download `VidGrab-<version>-arm64.dmg` from the releases page, open it, and drag
    **VidGrab** onto **Applications**.
-2. The app isn't notarized, so the first open is blocked. Go to System Settings →
-   Privacy & Security, click **Open Anyway** next to VidGrab, and confirm. Once only.
+2. Open VidGrab. It is signed and notarized by Apple, so macOS only asks you to confirm
+   the first time.
 3. A setup screen offers to download ffmpeg (joins video and audio for full quality)
-   and deno (unlocks YouTube), about 97 MB once. They go into
+   and deno (needed for YouTube support), about 97 MB once. They go into
    `~/Library/Application Support/vidgrab/bin`, each checked against a pinned SHA-256.
    Copies you already have (Homebrew, etc.) are used instead, and the screen is skipped.
    `brew install aria2` is optional, for faster plain-file downloads.
 
 The app carries its own Python and engine; nothing else is needed.
 
-To build that disk image: `UV=$(which uv) ./macos/release.sh` (needs `uv python install 3.12`).
+To build that disk image: `UV=$(which uv) ./macos/release.sh` (needs `uv python install 3.12`,
+a Developer ID certificate and saved notary credentials; `SIGN_ID=-` builds an unsigned one
+for testing).
 
 ### From source
 

@@ -131,7 +131,7 @@ def external_active(o: "Options") -> bool:
 
 def _base_opts(o: "Options") -> dict[str, Any]:
     opts: dict[str, Any] = {
-        # YouTube needs a JS runtime to unlock its formats; yt-dlp only tries deno unless told.
+        # YouTube support needs a JS runtime; yt-dlp only tries deno unless told.
         "js_runtimes": {"deno": {}, "node": {}, "bun": {}},
         "quiet": True,
         "no_warnings": True,

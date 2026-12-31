@@ -1,6 +1,6 @@
 [project]
 name = "vidgrab"
-version = "0.1.2"
+version = "0.1.3"
 description = "Download streaming video (HLS/DASH/progressive) from the web. No DRM circumvention."
 readme = "README.md"
 license = "MIT"
