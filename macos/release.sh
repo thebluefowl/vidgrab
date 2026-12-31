@@ -33,8 +33,9 @@ rm -f "$PY"/lib/python3.12/site-packages/vidgrab-*.dist-info/direct_url.json
 sed -i '' "s#$HOME#/build#g" "$PY"/lib/python3.12/_sysconfigdata_*.py
 
 # The app must start the bundled engine, not one found elsewhere.
+# -B: compiled files would record this Mac's path again.
 test -x "$PY/bin/python3"
-"$PY/bin/python3" -I -c "import vidgrab, yt_dlp, Foundation; print('engine', vidgrab.__version__)"
+"$PY/bin/python3" -B -I -c "import vidgrab, yt_dlp, Foundation; print('engine', vidgrab.__version__)"
 
 # Licences: packaging/licenses/README.txt first, then Python, every bundled package's
 # own licence files, and packaging/licenses/*.txt for code compiled into Python and curl_cffi.
@@ -42,7 +43,7 @@ N="$APP/Contents/Resources/THIRD-PARTY-NOTICES.txt"
 section() { printf '\n\n==== %s ====\n\n' "$1"; cat "$2"; }
 {
   cat "$REPO/packaging/licenses/README.txt"
-  section "Python $("$PY/bin/python3" -c 'import platform; print(platform.python_version())')" "$PY/lib/python3.12/LICENSE.txt"
+  section "Python $("$PY/bin/python3" -B -c 'import platform; print(platform.python_version())')" "$PY/lib/python3.12/LICENSE.txt"
   for d in "$PY"/lib/python3.12/site-packages/*.dist-info; do
     find "$d" -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' -o -iname 'notice*' -o -iname 'authors*' \) | sort |
       while read -r f; do section "$(basename "$d" .dist-info) — ${f#"$d"/}" "$f"; done
