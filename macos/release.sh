@@ -28,6 +28,9 @@ rm -rf "$PY"/lib/python3.12/{test,idlelib,tkinter,turtledemo,ensurepip} "$PY"/li
 # pip's command scripts carry this Mac's path in their #! line; the app runs python3 -m.
 find "$PY/bin" ! -type d ! -name 'python3*' -delete
 find "$PY" -name __pycache__ -type d -prune -exec rm -rf {} +
+# So do the package's install record and Python's build settings. Neither is used at run time.
+rm -f "$PY"/lib/python3.12/site-packages/vidgrab-*.dist-info/direct_url.json
+sed -i '' "s#$HOME#/build#g" "$PY"/lib/python3.12/_sysconfigdata_*.py
 
 # The app must start the bundled engine, not one found elsewhere.
 test -x "$PY/bin/python3"
@@ -49,6 +52,8 @@ section() { printf '\n\n==== %s ====\n\n' "$1"; cat "$2"; }
   done
 } > "$N"
 grep -q "mutagen" "$N" && grep -q "GNU GENERAL PUBLIC LICENSE" "$N"
+
+if grep -rlF "$HOME" "$APP"; then echo "the files above contain this Mac's home folder path" >&2; exit 1; fi
 
 codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP"
