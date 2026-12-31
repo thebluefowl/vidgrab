@@ -3,8 +3,8 @@
 This Manifest V3 extension scans the active Chrome tab for the page URL, media
 elements, and visible `.m3u8`/`.mpd`/media requests. Choose **Send** and it
 hands the URL to the running vidgrab, together with that tab's cookies, this
-browser's exact User-Agent, and the page as referer. That is what lets
-yt-dlp get past bot checks (Cloudflare) that tie clearance to the browser.
+browser's exact User-Agent, and the page as referer. The download then uses your
+existing browser session, so a site that already let you in accepts it too.
 
 ## How it finds the video
 
