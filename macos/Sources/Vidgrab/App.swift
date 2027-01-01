@@ -12,6 +12,12 @@ struct VidgrabApp: App {
     @State private var store = Store()
     @State private var monitor: Any?
 
+    init() {
+        // Always open the window. macOS keeps saved state for Developer ID signed apps, and
+        // after a kill or crash it can restore "no windows"; then nothing starts the engine.
+        UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
+    }
+
     var body: some Scene {
         Window("VidGrab", id: "main") {
             RootView()
